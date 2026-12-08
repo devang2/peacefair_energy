@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.7.12
+
+- 修复状态文件写入非原子：改为“临时文件 + fsync + 原子替换”，避免断电或磁盘写满把 `_state.json` 截断后，日/周/月/年累计被静默归零。
+- 修复 `coordinator.data` 为 `None` 时读取实体状态抛 `AttributeError`（`state` 与 `set_energy` 均已防护）。
+- 修复卸载时 `hass.data[entry_id]` 直接下标在 setup 半途失败场景下抛 `KeyError`。
+- 抽出 `logic.py`：`crc16`、`build_reset_energy_frame`、`is_period_boundary`、`energy_delta` 与 Home Assistant 解耦，便于单测。
+- 新增 `tests/`（pytest，22 个用例）：复位帧字节与 CRC、ISO 周跨年边界、日/月/年边界、增量与复位判定。
+
 ## 0.7.11
 
 - 新增 `diagnostics.py`：支持「下载诊断信息」，输出配置、Modbus 通信状态、各周期累计与校准偏移、状态文件信息。

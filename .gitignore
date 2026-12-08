@@ -3,3 +3,5 @@
 /CLAUDE.md
 /docs
 /custom_components/peacefair_energy/__pycache__
+/tests
+/.pytest_cache

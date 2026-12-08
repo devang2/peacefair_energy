@@ -183,24 +183,25 @@ async def async_unload_entry(hass: HomeAssistant, config_entry):
     for platform in PLATFORMS:
         await hass.config_entries.async_forward_entry_unload(config_entry, platform)
 
-    # 关闭 Modbus 连接
-    coordinator = hass.data[config_entry.entry_id].get(COORDINATOR)
+    # 关闭 Modbus 连接（setup 半途失败时条目数据可能不存在，避免 KeyError）
+    entry_data = hass.data.get(config_entry.entry_id, {})
+    coordinator = entry_data.get(COORDINATOR)
     if coordinator is not None:
         await hass.async_add_executor_job(coordinator.close)
 
+    domain_data = hass.data.get(DOMAIN, {})
     ident = sanitize_host(config_entry.data[CONF_HOST])
-    if ENERGY_SENSOR in hass.data[DOMAIN]:
-        energy_sensors = hass.data[DOMAIN][ENERGY_SENSOR]
-        energy_sensor = next(
-            (sensor for sensor in energy_sensors if sensor.entity_id == make_entity_id(ident, SensorDeviceClass.ENERGY)),
-            None,
-        )
-        if energy_sensor is not None and energy_sensor in energy_sensors:
-            energy_sensors.remove(energy_sensor)
+    energy_sensors = domain_data.get(ENERGY_SENSOR, [])
+    energy_sensor = next(
+        (sensor for sensor in energy_sensors if sensor.entity_id == make_entity_id(ident, SensorDeviceClass.ENERGY)),
+        None,
+    )
+    if energy_sensor is not None:
+        energy_sensors.remove(energy_sensor)
 
     host = config_entry.data[CONF_HOST]
-    if host in hass.data[DOMAIN].get(DEVICES, []):
-        hass.data[DOMAIN][DEVICES].remove(host)
+    if host in domain_data.get(DEVICES, []):
+        domain_data[DEVICES].remove(host)
 
     hass.data.pop(config_entry.entry_id, None)
 

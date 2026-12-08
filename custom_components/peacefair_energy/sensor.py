@@ -21,8 +21,15 @@ from .const import (
     make_entity_id,
 )
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.json import save_json
 from homeassistant.exceptions import ServiceValidationError
+from .logic import (
+    HISTORY_DAY,
+    HISTORY_MONTH,
+    HISTORY_WEEK,
+    HISTORY_YEAR,
+    energy_delta,
+    is_period_boundary,
+)
 from homeassistant.util import dt as dt_util
 from dataclasses import dataclass
 import logging
@@ -78,11 +85,6 @@ HPG_SENSORS = {
     ),
 }
 
-HISTORY_YEAR = "year"
-HISTORY_MONTH = "month"
-HISTORY_WEEK = "week"
-HISTORY_DAY = "day"
-
 HISTORIES = {
     HISTORY_YEAR: HistorySpec(
         history_name="Energy Consumption Last Year",
@@ -101,6 +103,16 @@ HISTORIES = {
         real_name="Energy Consumption Today",
     ),
 }
+
+
+def _write_json_atomic(path: str, data: dict) -> None:
+    """原子写入 JSON：先写同目录临时文件再替换，避免断电/写满导致文件被截断"""
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fdesc:
+        json.dump(data, fdesc, ensure_ascii=False)
+        fdesc.flush()
+        os.fsync(fdesc.fileno())
+    os.replace(tmp_path, path)
 
 
 def _ensure_storage_dir(storage_dir):
@@ -290,41 +302,18 @@ class HPGRealSensor(HPGBaseSensor):
         """硬件复位后重设基线，避免下一轮把 0 误判成回绕"""
         self._last_state = value
 
-    def _is_period_boundary(self, last_local, current_local):
-        """判断是否跨越了统计周期边界"""
-        if self._history_type == HISTORY_DAY:
-            return last_local.day != current_local.day
-        if self._history_type == HISTORY_WEEK:
-            last_iso = last_local.isocalendar()
-            current_iso = current_local.isocalendar()
-            return (last_iso[0], last_iso[1]) != (current_iso[0], current_iso[1])
-        if self._history_type == HISTORY_MONTH:
-            return last_local.month != current_local.month
-        if self._history_type == HISTORY_YEAR:
-            return last_local.year != current_local.year
-        return False
-
     async def update_state(self, cur_time, state):
-        if state is not None and self._last_state is not None:
-            last_dt = dt_util.utc_from_timestamp(self._last_time)
-            current_dt = dt_util.utc_from_timestamp(cur_time)
-            last_local = dt_util.as_local(last_dt)
-            current_local = dt_util.as_local(current_dt)
-            if state >= self._last_state:
-                differ = round(state - self._last_state, 3)
-            else:
-                # 读数下降：可能是 32 位回绕，也可能是设备计数被复位
-                # （0x42 硬件复位或其它主站写入）。二者仅凭单次读数无法区分，
-                # 但代价极不对称：
-                #   - 把复位误判成回绕 → 会写入几十万 kWh，污染日/周/月/年统计；
-                #   - 把回绕误判成复位 → 只丢一个轮询周期的增量（约 0.005 kWh）。
-                # 因此统一按“复位”处理：本次增量计 0，以新读数作为基线。
-                differ = 0.0
-                _LOGGER.warning(
-                    "设备电能计数由 %s 降至 %s，按复位处理（本次增量按 0 计）",
-                    self._last_state, state,
-                )
-            if self._is_period_boundary(last_local, current_local):
+        differ, was_reset = energy_delta(state, self._last_state)
+        if was_reset:
+            _LOGGER.warning(
+                "设备电能计数由 %s 降至 %s，按复位处理（本次增量按 0 计）",
+                self._last_state,
+                state,
+            )
+        if differ is not None:
+            last_local = dt_util.as_local(dt_util.utc_from_timestamp(self._last_time))
+            current_local = dt_util.as_local(dt_util.utc_from_timestamp(cur_time))
+            if is_period_boundary(self._history_type, last_local, current_local):
                 await self._history_sensor.update_state(self._state)
                 self._state = differ
             elif self._state is None:
@@ -336,7 +325,7 @@ class HPGRealSensor(HPGBaseSensor):
         self.async_write_ha_state()
         return {
             "history_state": self._history_sensor.history_state,
-            "real_state": self._state
+            "real_state": self._state,
         }
 
 
@@ -356,7 +345,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
 
     @property
     def state(self):
-        value = self.coordinator.data.get(self._sensor_type)
+        value = (self.coordinator.data or {}).get(self._sensor_type)
         if value is None:
             return STATE_UNKNOWN
         precision = PRECISION_MAP.get(self._sensor_type, 2)
@@ -394,7 +383,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
     async def _async_save(self, json_data):
         try:
             await self.hass.async_add_executor_job(
-                save_json, self.hass.config.path(self._record_file), json_data
+                _write_json_atomic, self.hass.config.path(self._record_file), json_data
             )
         except OSError as e:
             _LOGGER.warning("Error saving %s: %s", self._record_file, e)
@@ -441,7 +430,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
 
     async def async_set_energy(self, value: float) -> float:
         """显示校准：让总用电量显示为 value，返回实际生效的偏移量"""
-        raw = self.coordinator.data.get(SensorDeviceClass.ENERGY)
+        raw = (self.coordinator.data or {}).get(SensorDeviceClass.ENERGY)
         if raw is None:
             raise ServiceValidationError(
                 "当前没有有效读数，无法校准；请确认设备通信正常后重试"
@@ -471,7 +460,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         _LOGGER.debug("Energy reset")
         try:
             await self.hass.async_add_executor_job(
-                save_json, self.hass.config.path(self._reset_file), json_data
+                _write_json_atomic, self.hass.config.path(self._reset_file), json_data
             )
         except OSError as e:
             _LOGGER.warning("Error saving %s: %s", self._reset_file, e)

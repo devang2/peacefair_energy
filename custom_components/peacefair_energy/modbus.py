@@ -7,6 +7,13 @@ from pymodbus.exceptions import ConnectionException, ModbusIOException
 from pymodbus.framer import FramerType
 from homeassistant.components.sensor import SensorDeviceClass
 
+from .logic import (
+    FUNCTION_CODE_RESET_ENERGY,
+    RESET_FRAME_SIZE,
+    build_reset_energy_frame,
+    crc16,
+)
+
 try:
     from pymodbus import __version__ as PYMODBUS_VERSION
 except ImportError:  # 极端旧版本兜底
@@ -59,43 +66,6 @@ def slave_kwarg_name(version: str = PYMODBUS_VERSION) -> str:
         # 无法解析的版本号按新 API 处理
         return "device_id"
     return "device_id" if (major, minor) >= (3, 10) else "slave"
-
-
-class ModbusResetEnergyRequest:
-    """0x42 硬件复位帧的构造工具（不依赖 pymodbus 的 PDU 注册机制）。
-
-    依据 PZEM-004T V3.0 手册 2.5 节，复位帧共 4 字节：
-    ``从站地址 + 0x42 + CRC 低字节 + CRC 高字节``，没有数据字段。
-
-    之所以不用 ``ModbusPDU`` 子类：pymodbus 3.10+ 的 RTU framer 通过功能码
-    查表解析响应，自定义的 0x42 未注册时会解不出应答；而 3.7–3.9 的
-    ``ModbusPDU.__init__`` 还存在必填参数差异。因此这里直接构造字节帧、
-    走底层 socket 收发，跨版本行为一致。
-
-    注意：该指令会将设备内部电能寄存器清零，且不可恢复。
-    """
-
-    _rtu_frame_size = 4
-    function_code = 0x42
-
-
-def crc16(data: bytes) -> int:
-    """Modbus RTU CRC16（多项式 0xA001，初值 0xFFFF）"""
-    crc = 0xFFFF
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            if crc & 1:
-                crc = (crc >> 1) ^ 0xA001
-            else:
-                crc >>= 1
-    return crc
-
-
-def build_reset_energy_frame(slave: int) -> bytes:
-    """构造 0x42 复位帧（CRC 低字节在前）"""
-    body = bytes((slave & 0xFF, ModbusResetEnergyRequest.function_code))
-    return body + crc16(body).to_bytes(2, "little")
 
 
 class ModbusHub:
@@ -291,7 +261,7 @@ class ModbusHub:
             return False
 
         frame = build_reset_energy_frame(self._slave)
-        response = self._send_raw(frame, ModbusResetEnergyRequest._rtu_frame_size)
+        response = self._send_raw(frame, RESET_FRAME_SIZE)
         if not response:
             _LOGGER.warning("硬件复位指令未收到应答 [%s]", self.endpoint)
             return False
@@ -307,7 +277,7 @@ class ModbusHub:
             code = response[2] if len(response) > 4 else 0
             _LOGGER.warning("硬件复位被设备拒绝（异常码 0x%02X）[%s]", code, self.endpoint)
             return False
-        if response[1] != ModbusResetEnergyRequest.function_code:
+        if response[1] != FUNCTION_CODE_RESET_ENERGY:
             _LOGGER.warning("硬件复位应答功能码异常 [%s]: %s", self.endpoint, response.hex(" "))
             return False
 

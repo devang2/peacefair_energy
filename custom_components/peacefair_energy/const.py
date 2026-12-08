@@ -8,7 +8,7 @@ DEFAULT_PORT = 9000
 COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
 DEVICES = "devices"
-VERSION = "0.7.11"
+VERSION = "0.7.12"
 
 # 配置项：是否允许调用硬件复位服务（默认禁止，属于不可恢复操作）
 CONF_ALLOW_DEVICE_RESET = "allow_device_reset"
