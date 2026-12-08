@@ -29,9 +29,11 @@ from .logic import (
     HISTORY_YEAR,
     energy_delta,
     is_period_boundary,
+    write_json_atomic,
 )
 from homeassistant.util import dt as dt_util
 from dataclasses import dataclass
+import asyncio
 import logging
 import os
 import aiofiles
@@ -103,16 +105,6 @@ HISTORIES = {
         real_name="Energy Consumption Today",
     ),
 }
-
-
-def _write_json_atomic(path: str, data: dict) -> None:
-    """原子写入 JSON：先写同目录临时文件再替换，避免断电/写满导致文件被截断"""
-    tmp_path = f"{path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fdesc:
-        json.dump(data, fdesc, ensure_ascii=False)
-        fdesc.flush()
-        os.fsync(fdesc.fileno())
-    os.replace(tmp_path, path)
 
 
 def _ensure_storage_dir(storage_dir):
@@ -303,6 +295,13 @@ class HPGRealSensor(HPGBaseSensor):
         self._last_state = value
 
     async def update_state(self, cur_time, state):
+        if state is None:
+            # 读数缺失：保持基线与累计不动，等下一次有效读数再计算
+            self.async_write_ha_state()
+            return {
+                "history_state": self._history_sensor.history_state,
+                "real_state": self._state,
+            }
         differ, was_reset = energy_delta(state, self._last_state)
         if was_reset:
             _LOGGER.warning(
@@ -338,6 +337,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         self._energy_updates = energy_updates
         self._last_reset = dt_util.utc_from_timestamp(last_reset)
         self._energy_offset = energy_offset
+        self._save_lock = asyncio.Lock()
         self._record_file = os.path.join(STORAGE_PATH, f"{entry_id}_state.json")
         self._reset_file = os.path.join(STORAGE_PATH, f"{entry_id}_reset.json")
         if self._sensor_type == SensorDeviceClass.ENERGY:
@@ -381,12 +381,13 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
             await self._async_save(json_data)
 
     async def _async_save(self, json_data):
-        try:
-            await self.hass.async_add_executor_job(
-                _write_json_atomic, self.hass.config.path(self._record_file), json_data
-            )
-        except OSError as e:
-            _LOGGER.warning("Error saving %s: %s", self._record_file, e)
+        async with self._save_lock:
+            try:
+                await self.hass.async_add_executor_job(
+                    write_json_atomic, self.hass.config.path(self._record_file), json_data
+                )
+            except OSError as e:
+                _LOGGER.warning("Error saving %s: %s", self._record_file, e)
 
     async def _async_save_current(self):
         """把当前内存状态落盘（不重算增量，避免重复累加）"""
@@ -460,7 +461,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         _LOGGER.debug("Energy reset")
         try:
             await self.hass.async_add_executor_job(
-                _write_json_atomic, self.hass.config.path(self._reset_file), json_data
+                write_json_atomic, self.hass.config.path(self._reset_file), json_data
             )
         except OSError as e:
             _LOGGER.warning("Error saving %s: %s", self._reset_file, e)

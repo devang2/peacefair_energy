@@ -2,11 +2,13 @@
 
 ## 0.7.12
 
-- 修复状态文件写入非原子：改为“临时文件 + fsync + 原子替换”，避免断电或磁盘写满把 `_state.json` 截断后，日/周/月/年累计被静默归零。
+- 修复状态文件写入非原子：改为“唯一临时文件（`mkstemp`）+ fsync + 原子替换”，避免断电或磁盘写满把 `_state.json` 截断后，日/周/月/年累计被静默归零。
+- 修复并发落盘隐患：轮询与服务（软复位/校准）都在 executor 线程写同一文件，除唯一临时文件名外再加按路径的线程锁与替换重试（Windows 并发 `os.replace` 会抛 `PermissionError`）。
 - 修复 `coordinator.data` 为 `None` 时读取实体状态抛 `AttributeError`（`state` 与 `set_energy` 均已防护）。
 - 修复卸载时 `hass.data[entry_id]` 直接下标在 setup 半途失败场景下抛 `KeyError`。
 - 抽出 `logic.py`：`crc16`、`build_reset_energy_frame`、`is_period_boundary`、`energy_delta` 与 Home Assistant 解耦，便于单测。
-- 新增 `tests/`（pytest，22 个用例）：复位帧字节与 CRC、ISO 周跨年边界、日/月/年边界、增量与复位判定。
+- 修复 `update_state` 在读数缺失时仍覆盖基线的问题，与 `energy_delta` 的约定保持一致。
+- 新增 `tests/`（pytest，27 个用例）：复位帧字节与 CRC、ISO 周跨年边界、日/月/年边界、增量与复位判定、并发原子写。
 
 ## 0.7.11
 

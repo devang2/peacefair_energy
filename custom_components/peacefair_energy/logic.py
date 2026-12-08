@@ -4,6 +4,12 @@
 """
 from __future__ import annotations
 
+import json
+import os
+import tempfile
+import threading
+import time
+
 # PZEM-004T 硬件复位（0x42）功能码
 FUNCTION_CODE_RESET_ENERGY = 0x42
 RESET_FRAME_SIZE = 4
@@ -71,3 +77,53 @@ def energy_delta(state, last_state) -> tuple[float | None, bool]:
     if state >= last_state:
         return round(state - last_state, 3), False
     return 0.0, True
+
+
+_PATH_LOCKS: dict[str, threading.Lock] = {}
+_PATH_LOCKS_GUARD = threading.Lock()
+_REPLACE_RETRIES = 3
+_REPLACE_RETRY_DELAY = 0.05
+
+
+def _lock_for(path: str) -> threading.Lock:
+    """同一路径共用一把锁：Windows 上并发 os.replace 会报 PermissionError"""
+    key = os.path.abspath(path)
+    with _PATH_LOCKS_GUARD:
+        return _PATH_LOCKS.setdefault(key, threading.Lock())
+
+
+def write_json_atomic(path: str, data: dict) -> None:
+    """原子写入 JSON。
+
+    两点缺一不可：
+
+    1. 用 ``mkstemp`` 生成**唯一**临时文件再 ``os.replace``，避免两个写入
+       撞同一个 ``.tmp`` 造出损坏 JSON；
+    2. 按路径加线程锁并带少量重试——Windows 上并发替换同一目标会抛
+       ``PermissionError``（Linux 的 rename 不会），串行化后彻底消除。
+    """
+    with _lock_for(path):
+        directory = os.path.dirname(path) or "."
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(
+            dir=directory, prefix=f"{os.path.basename(path)}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fdesc:
+                json.dump(data, fdesc, ensure_ascii=False)
+                fdesc.flush()
+                os.fsync(fdesc.fileno())
+            for attempt in range(_REPLACE_RETRIES):
+                try:
+                    os.replace(tmp_path, path)
+                    return
+                except PermissionError:
+                    if attempt == _REPLACE_RETRIES - 1:
+                        raise
+                    time.sleep(_REPLACE_RETRY_DELAY)
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise

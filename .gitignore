@@ -2,5 +2,6 @@
 /.claude
 /CLAUDE.md
 /docs
-/custom_components/peacefair_energy/__pycache__
-/.pytest_cache
+__pycache__/
+*.pyc
+.pytest_cache/
