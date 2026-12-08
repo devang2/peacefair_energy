@@ -88,9 +88,7 @@ class ModbusHub:
         client_cls = _CLIENT_CLASSES.get(protocol)
         if client_cls is None:
             raise ValueError(f"不支持的协议: {protocol}")
-        self._client = client_cls(
-            host=host, port=port, framer=FramerType.RTU, timeout=self._timeout, retries=3
-        )
+        self._client = client_cls(host=host, port=port, framer=FramerType.RTU, timeout=self._timeout, retries=3)
         _LOGGER.debug(
             "Modbus 客户端已创建: %s %s:%s slave=%s pymodbus=%s 从站参数名=%s",
             protocol,
@@ -141,9 +139,7 @@ class ModbusHub:
         """记录一次通信失败：首次 WARNING，恢复前降为 DEBUG，避免轮询刷屏"""
         self._fail_count += 1
         if self._offline:
-            _LOGGER.debug(
-                "%s（连续第 %d 次）[%s]", detail, self._fail_count, self.endpoint
-            )
+            _LOGGER.debug("%s（连续第 %d 次）[%s]", detail, self._fail_count, self.endpoint)
         else:
             self._offline = True
             _LOGGER.warning(
@@ -162,9 +158,7 @@ class ModbusHub:
 
     def _reset_connection(self) -> None:
         """重建连接，清除透传网关的半开连接"""
-        _LOGGER.debug(
-            "连续失败 %d 次，重建 Modbus 连接 [%s]", self._fail_count, self.endpoint
-        )
+        _LOGGER.debug("连续失败 %d 次，重建 Modbus 连接 [%s]", self._fail_count, self.endpoint)
         try:
             self.close()
         except _MODBUS_EXCEPTIONS as e:
@@ -174,19 +168,13 @@ class ModbusHub:
     def read_input_registers(self, address: int, count: int):
         """读取输入寄存器（自动适配 slave= / device_id= 参数名）"""
         try:
-            return self._client.read_input_registers(
-                address, count=count, **{self._slave_kwarg: self._slave}
-            )
+            return self._client.read_input_registers(address, count=count, **{self._slave_kwarg: self._slave})
         except TypeError:
             # 版本探测失误时换另一个参数名重试一次
-            self._slave_kwarg = (
-                "slave" if self._slave_kwarg == "device_id" else "device_id"
-            )
+            self._slave_kwarg = "slave" if self._slave_kwarg == "device_id" else "device_id"
             _LOGGER.debug("从站参数名不适用，改用 %s=", self._slave_kwarg)
             try:
-                return self._client.read_input_registers(
-                    address, count=count, **{self._slave_kwarg: self._slave}
-                )
+                return self._client.read_input_registers(address, count=count, **{self._slave_kwarg: self._slave})
             except _MODBUS_EXCEPTIONS as e:
                 self._mark_failure(f"读取输入寄存器失败: {e}")
                 return None
@@ -267,23 +255,17 @@ class ModbusHub:
 
         # 正常应答 4 字节、异常应答 5 字节；CRC 都位于最后两字节
         if len(response) < 4 or response[0] != (self._slave & 0xFF):
-            _LOGGER.warning(
-                "硬件复位应答地址不匹配 [%s]: %s", self.endpoint, response.hex(" ")
-            )
+            _LOGGER.warning("硬件复位应答地址不匹配 [%s]: %s", self.endpoint, response.hex(" "))
             return False
         if crc16(response[:-2]) != int.from_bytes(response[-2:], "little"):
-            _LOGGER.warning(
-                "硬件复位应答 CRC 校验失败 [%s]: %s", self.endpoint, response.hex(" ")
-            )
+            _LOGGER.warning("硬件复位应答 CRC 校验失败 [%s]: %s", self.endpoint, response.hex(" "))
             return False
         if response[1] == 0xC2:
             code = response[2] if len(response) > 4 else 0
             _LOGGER.warning("硬件复位被设备拒绝（异常码 0x%02X）[%s]", code, self.endpoint)
             return False
         if response[1] != FUNCTION_CODE_RESET_ENERGY:
-            _LOGGER.warning(
-                "硬件复位应答功能码异常 [%s]: %s", self.endpoint, response.hex(" ")
-            )
+            _LOGGER.warning("硬件复位应答功能码异常 [%s]: %s", self.endpoint, response.hex(" "))
             return False
 
         _LOGGER.warning(
@@ -307,16 +289,10 @@ class ModbusHub:
                     return last_data if last_data is not None else data
 
             result = self.read_input_registers(0, _REGISTER_COUNT)
-            if (
-                result is not None
-                and hasattr(result, "registers")
-                and len(result.registers) == _REGISTER_COUNT
-            ):
+            if result is not None and hasattr(result, "registers") and len(result.registers) == _REGISTER_COUNT:
                 try:
                     registers = result.registers
-                    data[SensorDeviceClass.VOLTAGE] = (
-                        registers[_REG_VOLTAGE] / _DIVISOR_VOLTAGE
-                    )
+                    data[SensorDeviceClass.VOLTAGE] = registers[_REG_VOLTAGE] / _DIVISOR_VOLTAGE
                     data[SensorDeviceClass.CURRENT] = (
                         (registers[_REG_CURRENT_H] << 16) + registers[_REG_CURRENT_L]
                     ) / _DIVISOR_CURRENT

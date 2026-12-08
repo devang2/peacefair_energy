@@ -1,4 +1,5 @@
 """原子写入测试：并发写入不会产生损坏 JSON，也不残留临时文件。"""
+
 from __future__ import annotations
 
 import json

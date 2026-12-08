@@ -3,6 +3,7 @@
 抽出来的目的：这些函数不依赖 HA 运行时，可以直接单测。
 注意本模块含文件 I/O（``write_json_atomic``），不只是纯计算。
 """
+
 from __future__ import annotations
 
 import json
@@ -107,9 +108,7 @@ def write_json_atomic(path: str, data: dict) -> None:
     with _lock_for(path):
         directory = os.path.dirname(path) or "."
         os.makedirs(directory, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(
-            dir=directory, prefix=f"{os.path.basename(path)}.", suffix=".tmp"
-        )
+        fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=f"{os.path.basename(path)}.", suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fdesc:
                 json.dump(data, fdesc, ensure_ascii=False)

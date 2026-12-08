@@ -1,4 +1,5 @@
 """纯逻辑单元测试：CRC / 复位帧 / 周期边界 / 增量与复位判定。"""
+
 from __future__ import annotations
 
 import datetime as dt
@@ -23,6 +24,7 @@ def local(*args) -> dt.datetime:
 
 # ---------------------------------------------------------------- CRC / 帧
 
+
 def test_crc16_known_vector():
     """PZEM 复位帧 01 42 的 CRC 应为 0x1180（低字节 0x80 在前）"""
     assert crc16(b"\x01\x42") == 0x1180
@@ -46,6 +48,7 @@ def test_reset_frame_length_is_four(slave):
 
 
 # ---------------------------------------------------------------- 周期边界
+
 
 def test_day_boundary_same_day():
     assert not is_period_boundary(HISTORY_DAY, local(2026, 12, 8, 0, 0), local(2026, 12, 8, 23, 59))
@@ -79,6 +82,7 @@ def test_unknown_history_type_is_not_boundary():
 
 
 # ---------------------------------------------------------------- 增量 / 复位
+
 
 def test_delta_normal_increase():
     assert energy_delta(12.5, 10.0) == (2.5, False)

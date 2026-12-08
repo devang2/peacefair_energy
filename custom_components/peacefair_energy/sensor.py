@@ -69,24 +69,14 @@ class HistorySpec:
 
 
 HPG_SENSORS = {
-    SensorDeviceClass.VOLTAGE: SensorSpec(
-        name="Voltage", unit=UnitOfElectricPotential.VOLT
-    ),
-    SensorDeviceClass.CURRENT: SensorSpec(
-        name="Current", unit=UnitOfElectricCurrent.AMPERE
-    ),
-    SensorDeviceClass.POWER: SensorSpec(
-        name="Power", unit=UnitOfPower.WATT
-    ),
+    SensorDeviceClass.VOLTAGE: SensorSpec(name="Voltage", unit=UnitOfElectricPotential.VOLT),
+    SensorDeviceClass.CURRENT: SensorSpec(name="Current", unit=UnitOfElectricCurrent.AMPERE),
+    SensorDeviceClass.POWER: SensorSpec(name="Power", unit=UnitOfPower.WATT),
     SensorDeviceClass.ENERGY: SensorSpec(
         name="Energy", unit=UnitOfEnergy.KILO_WATT_HOUR, state_class="total_increasing"
     ),
-    SensorDeviceClass.POWER_FACTOR: SensorSpec(
-        name="Power Factor"
-    ),
-    SensorDeviceClass.FREQUENCY: SensorSpec(
-        name="Power Frequency", unit=UnitOfFrequency.HERTZ, icon="hass:current-ac"
-    ),
+    SensorDeviceClass.POWER_FACTOR: SensorSpec(name="Power Factor"),
+    SensorDeviceClass.FREQUENCY: SensorSpec(name="Power Frequency", unit=UnitOfFrequency.HERTZ, icon="hass:current-ac"),
 }
 
 HISTORIES = {
@@ -167,9 +157,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         json_data = {}
     last_reset = json_data.get("last_reset", 0)
     for sensor_type in HPG_SENSORS:
-        sensor = HPGSensor(
-            coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset, energy_offset
-        )
+        sensor = HPGSensor(coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset, energy_offset)
         sensors.append(sensor)
         if sensor_type == SensorDeviceClass.ENERGY:
             hass.data.setdefault(DOMAIN, {}).setdefault(ENERGY_SENSOR, []).append(sensor)
@@ -185,7 +173,7 @@ class HPGBaseSensor(SensorEntity):
             "manufacturer": "Peacefair",
             "model": "PZEM-004T",
             "sw_version": VERSION,
-            "name": "Peacefair Energy Monitor"
+            "name": "Peacefair Energy Monitor",
         }
 
     @property
@@ -438,15 +426,15 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         """显示校准：让总用电量显示为 value，返回实际生效的偏移量"""
         raw = (self.coordinator.data or {}).get(SensorDeviceClass.ENERGY)
         if raw is None:
-            raise ServiceValidationError(
-                "当前没有有效读数，无法校准；请确认设备通信正常后重试"
-            )
+            raise ServiceValidationError("当前没有有效读数，无法校准；请确认设备通信正常后重试")
         self._energy_offset = round(value - raw, 3)
         self.async_write_ha_state()
         await self._async_save_current()
         _LOGGER.warning(
             "显示校准已生效：设备读数 %.3f kWh，显示 %.3f kWh，偏移 %+.3f kWh",
-            raw, value, self._energy_offset,
+            raw,
+            value,
+            self._energy_offset,
         )
         return self._energy_offset
 

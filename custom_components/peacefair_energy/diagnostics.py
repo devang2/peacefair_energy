@@ -3,6 +3,7 @@
 在「设置 → 设备与服务 → 该集成 → 下载诊断信息」中触发，用于排查通信与统计问题。
 设备地址、标题中的地址都做了掩码；阻塞操作（取锁、stat 文件）放到 executor。
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -49,9 +50,7 @@ def _storage_info(state_path: str, reset_path: str) -> dict:
     return info
 
 
-async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> dict:
+async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict:
     """返回该配置条目的诊断数据"""
     host = entry.data.get("host", "")
     masked_host = _mask_host(host)
@@ -75,9 +74,7 @@ async def async_get_config_entry_diagnostics(
     coordinator = hass.data.get(entry.entry_id, {}).get(COORDINATOR)
     if coordinator is not None:
         # 取锁最长可能等一个轮询周期（timeout），不能在事件循环里同步做
-        hub_info = await hass.async_add_executor_job(
-            lambda: coordinator.hub_diagnostics
-        )
+        hub_info = await hass.async_add_executor_job(lambda: coordinator.hub_diagnostics)
         hub_info["host"] = _mask_host(hub_info.get("host", ""))
         diagnostics["modbus"] = hub_info
 
@@ -87,9 +84,7 @@ async def async_get_config_entry_diagnostics(
                 continue
             diagnostics["energy"] = {
                 "entity_id": sensor.entity_id,
-                "device_energy": (coordinator.data or {}).get(
-                    SensorDeviceClass.ENERGY
-                ),
+                "device_energy": (coordinator.data or {}).get(SensorDeviceClass.ENERGY),
                 "energy_offset": sensor.energy_offset,
                 "periods": {
                     name: {
@@ -101,13 +96,7 @@ async def async_get_config_entry_diagnostics(
             }
             break
 
-    state_file = hass.config.path(
-        os.path.join(STORAGE_PATH, f"{entry.entry_id}_state.json")
-    )
-    reset_file = hass.config.path(
-        os.path.join(STORAGE_PATH, f"{entry.entry_id}_reset.json")
-    )
-    diagnostics["storage"] = await hass.async_add_executor_job(
-        _storage_info, state_file, reset_file
-    )
+    state_file = hass.config.path(os.path.join(STORAGE_PATH, f"{entry.entry_id}_state.json"))
+    reset_file = hass.config.path(os.path.join(STORAGE_PATH, f"{entry.entry_id}_reset.json"))
+    diagnostics["storage"] = await hass.async_add_executor_job(_storage_info, state_file, reset_file)
     return diagnostics

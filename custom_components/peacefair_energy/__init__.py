@@ -83,9 +83,7 @@ async def async_setup(hass: HomeAssistant, hass_config: dict):
         """软复位：只清本地周期累计，设备计数不动"""
         sensor = _find_energy_sensor(hass, service.data[ATTR_ENTITY_ID])
         if sensor is None:
-            raise ServiceValidationError(
-                f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}"
-            )
+            raise ServiceValidationError(f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}")
         period = service.data.get(ATTR_PERIOD, PERIOD_ALL)
         done = await sensor.async_reset_period(period)
         if not done:
@@ -95,25 +93,18 @@ async def async_setup(hass: HomeAssistant, hass_config: dict):
         """硬件复位：下发 0x42，设备电能计数清零，不可恢复"""
         sensor = _find_energy_sensor(hass, service.data[ATTR_ENTITY_ID])
         if sensor is None:
-            raise ServiceValidationError(
-                f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}"
-            )
+            raise ServiceValidationError(f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}")
         entry = sensor.coordinator.config_entry
         if not entry.options.get(CONF_ALLOW_DEVICE_RESET, DEFAULT_ALLOW_DEVICE_RESET):
             raise ServiceValidationError(
-                "硬件复位未启用：请先在集成选项里打开“允许设备级复位”，"
-                "该操作会永久清零设备电能计数且无法恢复"
+                "硬件复位未启用：请先在集成选项里打开“允许设备级复位”，该操作会永久清零设备电能计数且无法恢复"
             )
         if service.data.get(ATTR_CONFIRM) is not True:
-            raise ServiceValidationError(
-                "硬件复位需要显式确认：请在服务数据中传入 confirm: true"
-            )
+            raise ServiceValidationError("硬件复位需要显式确认：请在服务数据中传入 confirm: true")
 
         ok = await sensor.coordinator.async_reset_device_energy()
         if not ok:
-            raise ServiceValidationError(
-                "设备未响应复位指令，操作已中止，本地数据未做任何修改"
-            )
+            raise ServiceValidationError("设备未响应复位指令，操作已中止，本地数据未做任何修改")
         await sensor.async_reset_after_device_reset()
         await sensor.async_reset()
 
@@ -121,9 +112,7 @@ async def async_setup(hass: HomeAssistant, hass_config: dict):
         """显示校准：只改“总用电量”的显示值，不改设备读数"""
         sensor = _find_energy_sensor(hass, service.data[ATTR_ENTITY_ID])
         if sensor is None:
-            raise ServiceValidationError(
-                f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}"
-            )
+            raise ServiceValidationError(f"未找到总用电量实体：{service.data[ATTR_ENTITY_ID]}")
         offset = await sensor.async_set_energy(service.data[ATTR_VALUE])
         _LOGGER.info("显示校准偏移量：%+.3f kWh", offset)
 
@@ -146,10 +135,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
     port = config[CONF_PORT]
     slave = config[CONF_SLAVE]
     scan_interval = config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-    
+
     hass.data.setdefault(DOMAIN, {}).setdefault(DEVICES, []).append(host)
     hass.data.setdefault(config_entry.entry_id, {})
-    
+
     coordinator = PeacefairCoordinator(hass, config_entry, protocol, host, port, slave, scan_interval)
     hass.data[config_entry.entry_id][COORDINATOR] = coordinator
     await coordinator.async_config_entry_first_refresh()
@@ -210,9 +199,7 @@ async def async_remove_entry(hass: HomeAssistant, config_entry):
     storage_path = hass.config.path(STORAGE_PATH)
     record_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_state.json"))
     reset_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_reset.json"))
-    await hass.async_add_executor_job(
-        _cleanup_storage_files, record_file, reset_file, storage_path
-    )
+    await hass.async_add_executor_job(_cleanup_storage_files, record_file, reset_file, storage_path)
 
 
 class PeacefairCoordinator(DataUpdateCoordinator):
@@ -220,11 +207,7 @@ class PeacefairCoordinator(DataUpdateCoordinator):
 
     def __init__(self, hass, config_entry, protocol, host, port, slave, scan_interval):
         super().__init__(
-            hass,
-            _LOGGER,
-            name=DOMAIN,
-            config_entry=config_entry,
-            update_interval=timedelta(seconds=scan_interval)
+            hass, _LOGGER, name=DOMAIN, config_entry=config_entry, update_interval=timedelta(seconds=scan_interval)
         )
         self._updates = None
         self._host = host

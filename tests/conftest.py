@@ -1,4 +1,5 @@
 """让测试可以直接导入与 HA 无关的纯逻辑模块（不触发集成包的 __init__）。"""
+
 import sys
 from pathlib import Path
 
