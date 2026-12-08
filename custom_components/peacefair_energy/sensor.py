@@ -22,6 +22,7 @@ from .const import (
 )
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.json import save_json
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 from dataclasses import dataclass
 import logging
@@ -30,12 +31,6 @@ import aiofiles
 import json
 
 _LOGGER = logging.getLogger(__name__)
-
-# 32 位能量计数器最大值（PZEM-004T 寄存器精度 0.001 kWh）
-_MAX_ENERGY = 4294967.295
-# 只有上次读数接近上限时，读数变小才可能是 32 位回绕；
-# 否则视为设备计数被人为复位（0x42 硬件复位或其它主站操作）。
-_WRAP_DETECT_RATIO = 0.9
 
 # 各传感器显示精度
 PRECISION_MAP = {
@@ -312,20 +307,16 @@ class HPGRealSensor(HPGBaseSensor):
             current_local = dt_util.as_local(current_dt)
             if state >= self._last_state:
                 differ = round(state - self._last_state, 3)
-            elif self._last_state > _MAX_ENERGY * _WRAP_DETECT_RATIO:
-                # 只有上次读数接近 32 位上限时，变小才可能是回绕
-                differ = round(_MAX_ENERGY - self._last_state + state, 3)
-                _LOGGER.warning(
-                    "Energy counter wrapped from %s to %s, calculated delta: %s kWh",
-                    self._last_state, state, differ,
-                )
             else:
-                # 设备计数被复位（0x42 硬件复位或其它主站写入）：
-                # 以当前读数作为新基线。本次增量为 0，避免把复位后的新值
-                # 整块计入日/周/月/年，污染统计。
+                # 读数下降：可能是 32 位回绕，也可能是设备计数被复位
+                # （0x42 硬件复位或其它主站写入）。二者仅凭单次读数无法区分，
+                # 但代价极不对称：
+                #   - 把复位误判成回绕 → 会写入几十万 kWh，污染日/周/月/年统计；
+                #   - 把回绕误判成复位 → 只丢一个轮询周期的增量（约 0.005 kWh）。
+                # 因此统一按“复位”处理：本次增量计 0，以新读数作为基线。
                 differ = 0.0
                 _LOGGER.warning(
-                    "检测到设备电能计数被复位（%s -> %s），已按新基线处理，本次增量按 0 计",
+                    "设备电能计数由 %s 降至 %s，按复位处理（本次增量按 0 计）",
                     self._last_state, state,
                 )
             if self._is_period_boundary(last_local, current_local):
@@ -447,7 +438,9 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         """显示校准：让总用电量显示为 value，返回实际生效的偏移量"""
         raw = self.coordinator.data.get(SensorDeviceClass.ENERGY)
         if raw is None:
-            raise ValueError("当前没有有效读数，无法校准")
+            raise ServiceValidationError(
+                "当前没有有效读数，无法校准；请确认设备通信正常后重试"
+            )
         self._energy_offset = round(value - raw, 3)
         self.async_write_ha_state()
         await self._async_save_current()
