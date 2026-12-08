@@ -10,6 +10,7 @@
 - 修复 `update_state` 在读数缺失时仍覆盖基线的问题，与 `energy_delta` 的约定保持一致。
 - 统一 `state.json` 的基线口径：`last_state` / `last_time` 一律取内存基线而非本次原始读数，避免读数为空时把基线写成 `null`（重启后首轮增量丢失）。
 - 新增 `tests/`（pytest，27 个用例）：复位帧字节与 CRC、ISO 周跨年边界、日/月/年边界、增量与复位判定、并发原子写。
+- 新增 `pyproject.toml`：统一 ruff 规则集（对齐 HA 风格的安全/异步/日志/pytest 规则）与 pytest 路径，忽略中文标点相关规则。
 
 ## 0.7.11
 

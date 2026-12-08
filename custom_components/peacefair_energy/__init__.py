@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import suppress
 from datetime import timedelta
 
 import homeassistant.helpers.config_validation as cv
@@ -163,15 +164,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
 def _cleanup_storage_files(record_file, reset_file, storage_path):
     """清理存储文件（同步，需在 executor 中调用）"""
     for path in (record_file, reset_file):
-        try:
+        with suppress(FileNotFoundError):
             os.remove(path)
-        except FileNotFoundError:
-            pass
-    try:
+    with suppress(OSError):
         if not os.listdir(storage_path):
             os.rmdir(storage_path)
-    except OSError:
-        pass
 
 
 async def async_unload_entry(hass: HomeAssistant, config_entry):

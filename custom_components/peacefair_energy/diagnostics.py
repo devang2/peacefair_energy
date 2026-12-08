@@ -33,7 +33,7 @@ def _mask_host(value: str) -> str:
         return "***"  # 主机名的敏感程度无法判断，整体隐藏
     if address.version == 4:
         octets = value.split(".")
-        return ".".join(octets[:3] + ["x"])
+        return ".".join([*octets[:3], "x"])
     groups = address.exploded.split(":")
     return ":".join(groups[:2]) + ":****"
 

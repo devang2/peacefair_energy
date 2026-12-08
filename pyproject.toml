@@ -1,0 +1,39 @@
+# 代码风格与测试配置。
+# 规则集参考 Home Assistant 核心仓库，但按自定义集成的实际情况裁剪：
+# 中文注释里的全角标点会命中 RUF001-003，测试里用 assert 会命中 S101，均按需忽略。
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["__pycache__"]
+
+[tool.ruff.lint]
+select = [
+    "ASYNC", # 异步代码常见错误（阻塞调用、未等待等）
+    "B",     # flake8-bugbear
+    "DTZ",   # 时区处理（naive datetime）
+    "E",     # pycodestyle
+    "F",     # pyflakes
+    "G",     # logging 格式字符串
+    "I",     # isort
+    "LOG",   # logging 用法
+    "PERF",  # 性能相关
+    "PIE",   # 简化建议
+    "PT",    # pytest 风格
+    "RET",   # 冗余 return
+    "RUF",   # ruff 专属规则
+    "S",     # bandit 安全规则（exec/eval/tempfile/权限等）
+    "SIM",   # 可简化写法
+    "UP",    # pyupgrade
+]
+ignore = [
+    "RUF001", # 字符串里的中文标点（如全角括号）属正常
+    "RUF002", # 文档字符串里的中文标点
+    "RUF003", # 注释里的中文标点
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"] # pytest 断言就是 assert
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

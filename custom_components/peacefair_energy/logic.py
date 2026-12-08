@@ -10,6 +10,7 @@ import os
 import tempfile
 import threading
 import time
+from contextlib import suppress
 
 # PZEM-004T 硬件复位（0x42）功能码
 FUNCTION_CODE_RESET_ENERGY = 0x42
@@ -123,8 +124,6 @@ def write_json_atomic(path: str, data: dict) -> None:
                         raise
                     time.sleep(_REPLACE_RETRY_DELAY)
         except BaseException:
-            try:
+            with suppress(OSError):
                 os.unlink(tmp_path)
-            except OSError:
-                pass
             raise

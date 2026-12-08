@@ -128,7 +128,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     reset_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_reset.json"))
     # 读取历史记录文件
     try:
-        async with aiofiles.open(record_file, mode="r") as fdesc:
+        async with aiofiles.open(record_file) as fdesc:
             content = await fdesc.read()
             json_data = json.loads(content) if content else {}
     except FileNotFoundError:
@@ -157,7 +157,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     energy_offset = json_data.get(ENERGY_OFFSET_KEY, 0.0) or 0.0
     # 读取reset文件
     try:
-        async with aiofiles.open(reset_file, mode="r") as fdesc:
+        async with aiofiles.open(reset_file) as fdesc:
             content = await fdesc.read()
             json_data = json.loads(content) if content else {}
     except FileNotFoundError:

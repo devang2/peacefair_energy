@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 from logic import write_json_atomic
@@ -37,7 +38,7 @@ def test_concurrent_writes_stay_valid(tmp_path: Path):
         try:
             for _ in range(20):
                 write_json_atomic(str(target), data)
-        except BaseException as exc:  # noqa: BLE001 - 测试需要捕获全部异常
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=worker, args=(p,)) for p in payloads]
@@ -57,9 +58,7 @@ def test_failed_write_leaves_no_temp_file(tmp_path: Path):
     """序列化失败时不应留下临时文件，也不应破坏已有内容"""
     target = tmp_path / "state.json"
     write_json_atomic(str(target), {"good": 1})
-    try:
+    with suppress(TypeError):
         write_json_atomic(str(target), {"bad": object()})  # 无法 JSON 序列化
-    except TypeError:
-        pass
     assert json.loads(target.read_text(encoding="utf-8")) == {"good": 1}
     assert [p.name for p in tmp_path.iterdir()] == ["state.json"]

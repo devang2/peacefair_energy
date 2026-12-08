@@ -101,6 +101,6 @@ def test_delta_decrease_to_zero_is_reset():
     assert energy_delta(0, 123.456) == (0.0, True)
 
 
-@pytest.mark.parametrize("state,last_state", [(None, 10.0), (10.0, None), (None, None)])
+@pytest.mark.parametrize(("state", "last_state"), [(None, 10.0), (10.0, None), (None, None)])
 def test_delta_missing_value_returns_none(state, last_state):
     assert energy_delta(state, last_state) == (None, False)

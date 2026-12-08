@@ -1,6 +1,7 @@
 import logging
 import socket as socket_module
 import threading
+from contextlib import suppress
 
 from homeassistant.components.sensor import SensorDeviceClass
 from pymodbus.client import ModbusTcpClient, ModbusUdpClient
@@ -241,10 +242,8 @@ class ModbusHub:
             return None
         finally:
             if prev_timeout != -1:
-                try:
+                with suppress(OSError):
                     sock.settimeout(prev_timeout)
-                except OSError:
-                    pass
 
     def reset_device_energy(self) -> bool:
         """下发 0x42 硬件复位指令（设备电能计数归零，不可恢复）。
@@ -268,17 +267,23 @@ class ModbusHub:
 
         # 正常应答 4 字节、异常应答 5 字节；CRC 都位于最后两字节
         if len(response) < 4 or response[0] != (self._slave & 0xFF):
-            _LOGGER.warning("硬件复位应答地址不匹配 [%s]: %s", self.endpoint, response.hex(" "))
+            _LOGGER.warning(
+                "硬件复位应答地址不匹配 [%s]: %s", self.endpoint, response.hex(" ")
+            )
             return False
         if crc16(response[:-2]) != int.from_bytes(response[-2:], "little"):
-            _LOGGER.warning("硬件复位应答 CRC 校验失败 [%s]: %s", self.endpoint, response.hex(" "))
+            _LOGGER.warning(
+                "硬件复位应答 CRC 校验失败 [%s]: %s", self.endpoint, response.hex(" ")
+            )
             return False
         if response[1] == 0xC2:
             code = response[2] if len(response) > 4 else 0
             _LOGGER.warning("硬件复位被设备拒绝（异常码 0x%02X）[%s]", code, self.endpoint)
             return False
         if response[1] != FUNCTION_CODE_RESET_ENERGY:
-            _LOGGER.warning("硬件复位应答功能码异常 [%s]: %s", self.endpoint, response.hex(" "))
+            _LOGGER.warning(
+                "硬件复位应答功能码异常 [%s]: %s", self.endpoint, response.hex(" ")
+            )
             return False
 
         _LOGGER.warning(
@@ -309,10 +314,18 @@ class ModbusHub:
             ):
                 try:
                     registers = result.registers
-                    data[SensorDeviceClass.VOLTAGE] = registers[_REG_VOLTAGE] / _DIVISOR_VOLTAGE
-                    data[SensorDeviceClass.CURRENT] = ((registers[_REG_CURRENT_H] << 16) + registers[_REG_CURRENT_L]) / _DIVISOR_CURRENT
-                    data[SensorDeviceClass.POWER] = ((registers[_REG_POWER_H] << 16) + registers[_REG_POWER_L]) / _DIVISOR_POWER
-                    data[SensorDeviceClass.ENERGY] = ((registers[_REG_ENERGY_H] << 16) + registers[_REG_ENERGY_L]) / _DIVISOR_ENERGY
+                    data[SensorDeviceClass.VOLTAGE] = (
+                        registers[_REG_VOLTAGE] / _DIVISOR_VOLTAGE
+                    )
+                    data[SensorDeviceClass.CURRENT] = (
+                        (registers[_REG_CURRENT_H] << 16) + registers[_REG_CURRENT_L]
+                    ) / _DIVISOR_CURRENT
+                    data[SensorDeviceClass.POWER] = (
+                        (registers[_REG_POWER_H] << 16) + registers[_REG_POWER_L]
+                    ) / _DIVISOR_POWER
+                    data[SensorDeviceClass.ENERGY] = (
+                        (registers[_REG_ENERGY_H] << 16) + registers[_REG_ENERGY_L]
+                    ) / _DIVISOR_ENERGY
                     data[SensorDeviceClass.FREQUENCY] = registers[_REG_FREQUENCY] / _DIVISOR_FREQUENCY
                     data[SensorDeviceClass.POWER_FACTOR] = registers[_REG_POWER_FACTOR] / _DIVISOR_POWER_FACTOR
                     self._mark_recovered()
