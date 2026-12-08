@@ -2,10 +2,10 @@ import logging
 import socket as socket_module
 import threading
 
+from homeassistant.components.sensor import SensorDeviceClass
 from pymodbus.client import ModbusTcpClient, ModbusUdpClient
 from pymodbus.exceptions import ConnectionException, ModbusIOException
 from pymodbus.framer import FramerType
-from homeassistant.components.sensor import SensorDeviceClass
 
 from .logic import (
     FUNCTION_CODE_RESET_ENERGY,

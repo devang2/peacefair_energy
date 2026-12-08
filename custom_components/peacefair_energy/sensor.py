@@ -1,27 +1,36 @@
+import asyncio
+import json
+import logging
+import os
+from dataclasses import dataclass
+
+import aiofiles
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
 )
 from homeassistant.const import (
     STATE_UNKNOWN,
-    UnitOfElectricPotential,
     UnitOfElectricCurrent,
-    UnitOfPower,
+    UnitOfElectricPotential,
     UnitOfEnergy,
-    UnitOfFrequency
+    UnitOfFrequency,
+    UnitOfPower,
 )
-from .const import (
-    DOMAIN,
-    COORDINATOR,
-    ENERGY_SENSOR,
-    ENERGY_OFFSET_KEY,
-    VERSION,
-    STORAGE_PATH,
-    sanitize_host,
-    make_entity_id,
-)
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    COORDINATOR,
+    DOMAIN,
+    ENERGY_OFFSET_KEY,
+    ENERGY_SENSOR,
+    STORAGE_PATH,
+    VERSION,
+    make_entity_id,
+    sanitize_host,
+)
 from .logic import (
     HISTORY_DAY,
     HISTORY_MONTH,
@@ -31,13 +40,6 @@ from .logic import (
     is_period_boundary,
     write_json_atomic,
 )
-from homeassistant.util import dt as dt_util
-from dataclasses import dataclass
-import asyncio
-import logging
-import os
-import aiofiles
-import json
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -370,15 +372,28 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
     async def async_update_state(self, new_data):
         cur_time = dt_util.utcnow().timestamp()
         energy_value = new_data.get(SensorDeviceClass.ENERGY)
-        json_data = {
-            "last_time": cur_time,
-            "last_state": energy_value,
-            ENERGY_OFFSET_KEY: self._energy_offset,
-        }
-        if self._energy_updates is not None:
-            for real_type, real_sensor in self._energy_updates.items():
-                json_data[real_type] = await real_sensor.update_state(cur_time, energy_value)
-            await self._async_save(json_data)
+        for real_sensor in self.period_sensors.values():
+            await real_sensor.update_state(cur_time, energy_value)
+        await self._async_save(self._build_record())
+
+    def _build_record(self) -> dict:
+        """构造 state.json 内容。
+
+        ``last_state`` / ``last_time`` 统一取内存基线（传感器的 ``_last_state``），
+        而不是本次采集到的原始读数：读数为 None 时基线不应被写成 None，
+        否则重启后首轮增量会丢。
+        """
+        record: dict = {ENERGY_OFFSET_KEY: self._energy_offset}
+        for real_type, real_sensor in self.period_sensors.items():
+            record[real_type] = {
+                "history_state": real_sensor.history_state,
+                "real_state": real_sensor.current_state,
+            }
+        baseline = next(iter(self.period_sensors.values()), None)
+        if baseline is not None:
+            record["last_state"] = baseline.last_state
+            record["last_time"] = baseline.last_time
+        return record
 
     async def _async_save(self, json_data):
         async with self._save_lock:
@@ -391,17 +406,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
 
     async def _async_save_current(self):
         """把当前内存状态落盘（不重算增量，避免重复累加）"""
-        json_data = {ENERGY_OFFSET_KEY: self._energy_offset}
-        for real_type, real_sensor in self.period_sensors.items():
-            json_data[real_type] = {
-                "history_state": real_sensor.history_state,
-                "real_state": real_sensor.current_state,
-            }
-        last = next(iter(self.period_sensors.values()), None)
-        if last is not None:
-            json_data["last_state"] = last.last_state
-            json_data["last_time"] = last.last_time
-        await self._async_save(json_data)
+        await self._async_save(self._build_record())
 
     async def async_reset_period(self, period: str = "all") -> list[str]:
         """软复位：把指定周期的“当前累计”归零，设备计数与基线不动"""

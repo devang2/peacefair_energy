@@ -1,40 +1,36 @@
 import logging
-import homeassistant.helpers.config_validation as cv
-import voluptuous as vol
 import os
 from datetime import timedelta
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.core import HomeAssistant
-from .const import(
-    DOMAIN,
-    COORDINATOR,
-    DEFAULT_SCAN_INTERVAL,
-    ENERGY_SENSOR,
-    DEVICES,
-    PROTOCOLS,
-    STORAGE_PATH,
-    PLATFORMS,
-    CONF_ALLOW_DEVICE_RESET,
-    DEFAULT_ALLOW_DEVICE_RESET,
-    sanitize_host,
-    make_entity_id,
-)
 
-from homeassistant.exceptions import ServiceValidationError
-
+import homeassistant.helpers.config_validation as cv
+import voluptuous as vol
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import (
-    CONF_PROTOCOL,
-    CONF_SCAN_INTERVAL,
+    ATTR_ENTITY_ID,
     CONF_HOST,
     CONF_PORT,
+    CONF_PROTOCOL,
+    CONF_SCAN_INTERVAL,
     CONF_SLAVE,
-    ATTR_ENTITY_ID
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from homeassistant.components.sensor import (
-    SensorDeviceClass
+from .const import (
+    CONF_ALLOW_DEVICE_RESET,
+    COORDINATOR,
+    DEFAULT_ALLOW_DEVICE_RESET,
+    DEFAULT_SCAN_INTERVAL,
+    DEVICES,
+    DOMAIN,
+    ENERGY_SENSOR,
+    PLATFORMS,
+    PROTOCOLS,
+    STORAGE_PATH,
+    make_entity_id,
+    sanitize_host,
 )
-
 from .modbus import ModbusHub
 
 SERVICE_RESET_ENERGY = "reset_energy"

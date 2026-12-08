@@ -1,6 +1,7 @@
-"""与 Home Assistant 无关的纯计算逻辑。
+"""与 Home Assistant 无关的通用逻辑：Modbus 计算与状态文件的原子写入。
 
 抽出来的目的：这些函数不依赖 HA 运行时，可以直接单测。
+注意本模块含文件 I/O（``write_json_atomic``），不只是纯计算。
 """
 from __future__ import annotations
 

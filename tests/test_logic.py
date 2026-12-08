@@ -4,7 +4,6 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-
 from logic import (
     HISTORY_DAY,
     HISTORY_MONTH,

@@ -1,27 +1,27 @@
 import logging
-from homeassistant.core import callback
-from homeassistant import config_entries
+
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
-
-from .const import (
-    DOMAIN,
-    DEFAULT_SLAVE,
-    DEFAULT_PROTOCOL,
-    DEFAULT_PORT,
-    DEFAULT_SCAN_INTERVAL,
-    DEFAULT_ALLOW_DEVICE_RESET,
-    CONF_ALLOW_DEVICE_RESET,
-    DEVICES,
-    PROTOCOLS
-)
-
+from homeassistant import config_entries
 from homeassistant.const import (
-    CONF_PROTOCOL,
-    CONF_SCAN_INTERVAL,
     CONF_HOST,
     CONF_PORT,
-    CONF_SLAVE
+    CONF_PROTOCOL,
+    CONF_SCAN_INTERVAL,
+    CONF_SLAVE,
+)
+from homeassistant.core import callback
+
+from .const import (
+    CONF_ALLOW_DEVICE_RESET,
+    DEFAULT_ALLOW_DEVICE_RESET,
+    DEFAULT_PORT,
+    DEFAULT_PROTOCOL,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SLAVE,
+    DEVICES,
+    DOMAIN,
+    PROTOCOLS,
 )
 
 _LOGGER = logging.getLogger(__name__)
