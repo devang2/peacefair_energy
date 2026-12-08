@@ -9,14 +9,20 @@ on:
 permissions:
   contents: read
 
+# 连续 push 时取消上一轮，避免排队堆积；同时给任务设上限，卡死会自己失败而不是占额度
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Ruff + Pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
