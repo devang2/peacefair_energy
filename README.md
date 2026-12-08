@@ -21,9 +21,59 @@
 
 将本仓库 `custom_components/peacefair_energy/` 整个目录复制到 `<HA 配置目录>/custom_components/peacefair_energy/`，重启 Home Assistant，然后在「设置 → 设备与服务 → 添加集成」中搜索 *Peacefair Energy Monitor*。
 
+## 服务
+
+集成提供三个用途完全不同的服务，**作用对象互不重叠**：
+
+| 服务 | 作用 | 是否影响设备 | 可恢复 |
+| --- | --- | --- | --- |
+| `reset_energy` | 软复位：清本地日/周/月/年的“当前累计”，基线保留，从 0 继续累加 | ❌ 不动设备 | 是 |
+| `reset_device_energy_danger` | 硬件复位：下发 0x42，设备内部电能计数清零 | ✅ 写设备 | **否，不可恢复** |
+| `set_energy` | 显示校准：总电量显示为指定值（设备读数 + 偏移），不影响统计 | ❌ 只改显示 | 是（改回来即可） |
+
+### 软复位
+
+```yaml
+action: peacefair_energy.reset_energy
+target:
+  entity_id: sensor.192_168_2_14_energy
+data:
+  period: all        # all / day / week / month / year，默认 all
+```
+
+设备里的总电量（例如 9537 kWh）**保持不变**，只是让“今日/本周/本月/今年”从 0 重新开始。
+
+### 硬件复位（危险）
+
+```yaml
+action: peacefair_energy.reset_device_energy_danger
+target:
+  entity_id: sensor.192_168_2_14_energy
+data:
+  confirm: true
+```
+
+双重护栏，缺一不可：
+
+1. **集成选项**里打开「允许设备级复位」（默认关闭）；
+2. 调用时必须显式传 `confirm: true`。
+
+执行成功后设备电能寄存器归零，**无法通过本集成还原原有读数**。集成侧会自动把周期累计与基线一起归零，避免把复位误判成 32 位回绕。
+
+### 显示校准
+
+```yaml
+action: peacefair_energy.set_energy
+target:
+  entity_id: sensor.192_168_2_14_energy
+data:
+  value: 9500.0
+```
+
+只影响“总用电量”这一个实体的显示值，偏移量持久化在 `.storage/peacefair_energy/<entry>_state.json` 的 `energy_offset` 字段。设备读数、日/周/月/年统计都不受影响。
+
 ## 已知限制
 
 - 不支持串口直连，仅支持 Modbus RTU over TCP / UDP。
 - PZEM-004T 只支持单主站，总线上不能同时有其它轮询方。
-- `reset_energy` 服务因 pymodbus API 变更暂时禁用（调用只做本地状态归零，不下发设备指令）。
 - 上游原文档中的接线说明、接线图与传感器清单仍然适用，见 [README_Hans.md](README_Hans.md)。

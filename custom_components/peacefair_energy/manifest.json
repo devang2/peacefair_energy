@@ -1,12 +1,16 @@
 {
   "domain": "peacefair_energy",
   "name": "Peacefair Energy Monitor",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "config_flow": true,
   "documentation": "https://github.com/devang2/peacefair_energy",
   "issue_tracker": "https://github.com/devang2/peacefair_energy/issues",
   "iot_class": "local_polling",
   "dependencies": [],
-  "requirements": ["pymodbus>=3.7.0"],
-  "codeowners": ["@devang"]
+  "requirements": [
+    "pymodbus>=3.7.0"
+  ],
+  "codeowners": [
+    "@devang"
+  ]
 }

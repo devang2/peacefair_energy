@@ -21,7 +21,8 @@
                 "title": "Peacefair Energy Monitor options",
                 "description": "Adjust the polling interval. Lower values refresh faster but put more load on the gateway.",
                 "data": {
-                    "scan_interval": "Scan interval (seconds)"
+                    "scan_interval": "Scan interval (seconds)",
+                    "allow_device_reset": "Allow device-level reset (dangerous, irreversible)"
                 }
             }
         }

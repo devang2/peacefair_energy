@@ -5,6 +5,11 @@ from pymodbus.exceptions import ConnectionException, ModbusIOException
 from pymodbus.framer import FramerType
 from homeassistant.components.sensor import SensorDeviceClass
 
+try:  # pymodbus 3.x：基类为 ModbusPDU，旧版本为 ModbusRequest
+    from pymodbus.pdu import ModbusPDU
+except ImportError:  # pragma: no cover
+    from pymodbus.pdu import ModbusRequest as ModbusPDU
+
 try:
     from pymodbus import __version__ as PYMODBUS_VERSION
 except ImportError:  # 极端旧版本兜底
@@ -57,6 +62,38 @@ def slave_kwarg_name(version: str = PYMODBUS_VERSION) -> str:
         # 无法解析的版本号按新 API 处理
         return "device_id"
     return "device_id" if (major, minor) >= (3, 10) else "slave"
+
+
+class ModbusResetEnergyRequest(ModbusPDU):
+    """PZEM-004T 硬件复位电能计数。
+
+    依据 PZEM-004T V3.0 手册 2.5 节，帧格式共 4 字节：
+    ``从站地址 + 0x42 + CRC 高字节 + CRC 低字节``，没有数据字段，
+    因此 ``encode()`` 返回空，响应长度同为 4 字节。
+
+    注意：该指令会将设备内部电能寄存器清零，且不可恢复。
+    """
+
+    _rtu_frame_size = 4
+    function_code = 0x42
+
+    def encode(self):
+        return b""
+
+    def get_response_pdu_size(self):
+        return 4
+
+    def __str__(self):
+        return "ModbusResetEnergyRequest"
+
+
+def _attach_device_id(request, slave: int) -> str | None:
+    """把从站地址写到请求对象上（pymodbus 各版本字段名不同）"""
+    for name in ("dev_id", "slave_id", "slave"):
+        if hasattr(request, name):
+            setattr(request, name, slave)
+            return name
+    return None
 
 
 class ModbusHub:
@@ -162,10 +199,44 @@ class ModbusHub:
             self._mark_failure(f"读取输入寄存器失败: {e}")
             return None
 
-    def reset_energy(self):
-        """重置电能计数（暂时禁用）"""
-        _LOGGER.warning("Reset energy functionality temporarily disabled due to pymodbus API changes")
-        return None
+    def reset_device_energy(self) -> bool:
+        """下发 0x42 硬件复位指令（设备电能计数归零，不可恢复）。
+
+        仅在用户明确调用服务且通过双重护栏后才会执行。
+        返回 True 表示设备正常应答。
+        """
+        if not self._client.connected and not self.connect():
+            self._mark_failure("硬件复位前无法连接到设备")
+            return False
+
+        request = ModbusResetEnergyRequest()
+        id_attr = _attach_device_id(request, self._slave)
+        if id_attr is None:
+            _LOGGER.warning(
+                "当前 pymodbus 版本（%s）无法为自定义请求设置从站地址，已中止硬件复位",
+                PYMODBUS_VERSION,
+            )
+            return False
+
+        try:
+            try:
+                result = self._client.execute(False, request)
+            except TypeError:
+                # 旧版本签名 execute(request)
+                result = self._client.execute(request)
+        except _MODBUS_EXCEPTIONS as e:
+            self._mark_failure(f"硬件复位指令发送失败: {e}")
+            return False
+
+        if result is None or (hasattr(result, "isError") and result.isError()):
+            _LOGGER.warning("硬件复位未获得有效响应 [%s]: %s", self.endpoint, result)
+            return False
+
+        _LOGGER.warning(
+            "已向设备下发 0x42 硬件复位指令，设备电能计数已归零且不可恢复 [%s]",
+            self.endpoint,
+        )
+        return True
 
     def info_gather(self, last_data=None):
         """采集设备数据"""

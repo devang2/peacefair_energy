@@ -8,7 +8,14 @@ DEFAULT_PORT = 9000
 COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
 DEVICES = "devices"
-VERSION = "0.7.9"
+VERSION = "0.7.10"
+
+# 配置项：是否允许调用硬件复位服务（默认禁止，属于不可恢复操作）
+CONF_ALLOW_DEVICE_RESET = "allow_device_reset"
+DEFAULT_ALLOW_DEVICE_RESET = False
+
+# state.json 中保存的显示校准偏移量（kWh）
+ENERGY_OFFSET_KEY = "energy_offset"
 
 
 class ProtocolType(StrEnum):
@@ -32,12 +39,3 @@ def sanitize_host(host: str) -> str:
 def make_entity_id(ident: str, suffix: str) -> str:
     """构造 sensor 域的 entity_id"""
     return f"sensor.{ident}_{suffix}"
-
-
-def is_modbus_success(result) -> bool:
-    """判断 Modbus 操作是否成功"""
-    if result is None:
-        return False
-    if hasattr(result, "isError"):
-        return not result.isError()
-    return True

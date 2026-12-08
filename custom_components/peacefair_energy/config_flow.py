@@ -1,6 +1,7 @@
 import logging
 from homeassistant.core import callback
 from homeassistant import config_entries
+import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 
 from .const import (
@@ -9,6 +10,8 @@ from .const import (
     DEFAULT_PROTOCOL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_ALLOW_DEVICE_RESET,
+    CONF_ALLOW_DEVICE_RESET,
     DEVICES,
     PROTOCOLS
 )
@@ -71,6 +74,9 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
         scan_interval = self.config_entry.options.get(
             CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
         )
+        allow_device_reset = self.config_entry.options.get(
+            CONF_ALLOW_DEVICE_RESET, DEFAULT_ALLOW_DEVICE_RESET
+        )
 
         return self.async_show_form(
             step_id="init",
@@ -79,5 +85,10 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     CONF_SCAN_INTERVAL,
                     default=scan_interval,
                 ): vol.All(vol.Coerce(int), vol.Range(min=5, max=3600)),
+                # 硬件复位（0x42）的开关，默认关闭；开启后仍需服务参数 confirm: true
+                vol.Optional(
+                    CONF_ALLOW_DEVICE_RESET,
+                    default=allow_device_reset,
+                ): cv.boolean,
             }),
         )

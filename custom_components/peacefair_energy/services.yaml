@@ -1,6 +1,78 @@
 reset_energy:
-  description: Reset the energy.
+  name: 软复位（仅清本地累计）
+  description: 把总用电量实体的日/周/月/年“当前累计”清零，基线保留，此后从 0 继续累加。设备内部电能计数不受影响。
   fields:
     entity_id:
-      description: Energy entity want to reset
-      example: "sensor.192_168_1_100_energy"
+      name: 总用电量实体
+      description: 要操作的总用电量实体
+      required: true
+      example: "sensor.192_168_2_14_energy"
+      selector:
+        entity:
+          domain: sensor
+          device_class: energy
+    period:
+      name: 周期
+      description: 要清零的统计周期，all 表示全部
+      required: false
+      default: all
+      selector:
+        select:
+          options:
+            - all
+            - day
+            - week
+            - month
+            - year
+
+reset_device_energy_danger:
+  name: 硬件复位（危险，不可恢复）
+  description: >-
+    向 PZEM-004T 下发 0x42 指令，把设备内部电能计数清零。
+    该操作不可恢复，也无法通过本集成还原原有读数。
+    必须先在集成选项中开启“允许设备级复位”，并在调用时传 confirm: true。
+  fields:
+    entity_id:
+      name: 总用电量实体
+      description: 要操作的总用电量实体
+      required: true
+      example: "sensor.192_168_2_14_energy"
+      selector:
+        entity:
+          domain: sensor
+          device_class: energy
+    confirm:
+      name: 确认
+      description: 必须为 true 才会执行；用于防止误调用
+      required: true
+      default: false
+      selector:
+        boolean:
+
+set_energy:
+  name: 显示校准
+  description: >-
+    让“总用电量”显示为指定数值（设备读数 + 偏移量）。
+    只改变显示值，不写入设备，也不影响日/周/月/年统计。
+  fields:
+    entity_id:
+      name: 总用电量实体
+      description: 要校准的总用电量实体
+      required: true
+      example: "sensor.192_168_2_14_energy"
+      selector:
+        entity:
+          domain: sensor
+          device_class: energy
+    value:
+      name: 目标值
+      description: 希望显示的总用电量（kWh）
+      required: true
+      example: 9500.0
+      selector:
+        number:
+          min: 0
+          max: 4294967
+          step: 0.001
+          unit_of_measurement: kWh
+          mode: box

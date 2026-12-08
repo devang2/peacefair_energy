@@ -21,7 +21,8 @@
                 "title": "Peacefair Energy Monitor 选项",
                 "description": "调整采集间隔。数值越小刷新越快，但对透传模块的压力也越大。",
                 "data": {
-                    "scan_interval": "采集间隔（秒）"
+                    "scan_interval": "采集间隔（秒）",
+                    "allow_device_reset": "允许设备级复位（危险，不可恢复）"
                 }
             }
         }

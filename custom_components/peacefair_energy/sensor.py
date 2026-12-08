@@ -14,6 +14,7 @@ from .const import (
     DOMAIN,
     COORDINATOR,
     ENERGY_SENSOR,
+    ENERGY_OFFSET_KEY,
     VERSION,
     STORAGE_PATH,
     sanitize_host,
@@ -32,6 +33,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # 32 位能量计数器最大值（PZEM-004T 寄存器精度 0.001 kWh）
 _MAX_ENERGY = 4294967.295
+# 只有上次读数接近上限时，读数变小才可能是 32 位回绕；
+# 否则视为设备计数被人为复位（0x42 硬件复位或其它主站操作）。
+_WRAP_DETECT_RATIO = 0.9
 
 # 各传感器显示精度
 PRECISION_MAP = {
@@ -147,7 +151,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             last_time = json_data.get("last_time", 0)
         r_sensor = HPGRealSensor(history_type, SensorDeviceClass.ENERGY, ident, h_sensor, state, last_state, last_time)
         sensors.append(r_sensor)
-        updates[history_type] = r_sensor.update_state
+        # 保存实体对象本身：软复位/校准服务需要操作这些实例
+        updates[history_type] = r_sensor
+    energy_offset = json_data.get(ENERGY_OFFSET_KEY, 0.0) or 0.0
     # 读取reset文件
     try:
         async with aiofiles.open(reset_file, mode="r") as fdesc:
@@ -160,7 +166,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         json_data = {}
     last_reset = json_data.get("last_reset", 0)
     for sensor_type in HPG_SENSORS:
-        sensor = HPGSensor(coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset)
+        sensor = HPGSensor(
+            coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset, energy_offset
+        )
         sensors.append(sensor)
         if sensor_type == SensorDeviceClass.ENERGY:
             hass.data.setdefault(DOMAIN, {}).setdefault(ENERGY_SENSOR, []).append(sensor)
@@ -235,6 +243,11 @@ class HPGHistorySensor(HPGBaseSensor):
     def history_state(self):
         return self._state
 
+    @property
+    def current_state(self):
+        """当前周期累计值（供持久化使用）"""
+        return self._state
+
     async def update_state(self, state):
         self._state = state
         self.async_write_ha_state()
@@ -254,6 +267,28 @@ class HPGRealSensor(HPGBaseSensor):
     @property
     def name(self):
         return HISTORIES[self._history_type].real_name
+
+    @property
+    def current_state(self):
+        """本周期累计值（供持久化与软复位使用）"""
+        return self._state
+
+    @property
+    def last_state(self):
+        return self._last_state
+
+    @property
+    def last_time(self):
+        return self._last_time
+
+    async def reset_current(self):
+        """软复位：本周期累计归零，设备计数与基线不动"""
+        self._state = 0.0
+        self.async_write_ha_state()
+
+    def reset_baseline(self, value: float = 0.0):
+        """硬件复位后重设基线，避免下一轮把 0 误判成回绕"""
+        self._last_state = value
 
     def _is_period_boundary(self, last_local, current_local):
         """判断是否跨越了统计周期边界"""
@@ -277,12 +312,21 @@ class HPGRealSensor(HPGBaseSensor):
             current_local = dt_util.as_local(current_dt)
             if state >= self._last_state:
                 differ = round(state - self._last_state, 3)
-            else:
-                # 计数器回绕：32 位溢出差值
+            elif self._last_state > _MAX_ENERGY * _WRAP_DETECT_RATIO:
+                # 只有上次读数接近 32 位上限时，变小才可能是回绕
                 differ = round(_MAX_ENERGY - self._last_state + state, 3)
                 _LOGGER.warning(
                     "Energy counter wrapped from %s to %s, calculated delta: %s kWh",
                     self._last_state, state, differ,
+                )
+            else:
+                # 设备计数被复位（0x42 硬件复位或其它主站写入）：
+                # 以当前读数作为新基线。本次增量为 0，避免把复位后的新值
+                # 整块计入日/周/月/年，污染统计。
+                differ = 0.0
+                _LOGGER.warning(
+                    "检测到设备电能计数被复位（%s -> %s），已按新基线处理，本次增量按 0 计",
+                    self._last_state, state,
                 )
             if self._is_period_boundary(last_local, current_local):
                 await self._history_sensor.update_state(self._state)
@@ -301,13 +345,14 @@ class HPGRealSensor(HPGBaseSensor):
 
 
 class HPGSensor(CoordinatorEntity, HPGBaseSensor):
-    def __init__(self, coordinator, entry_id, sensor_type, ident, energy_updates, last_reset):
+    def __init__(self, coordinator, entry_id, sensor_type, ident, energy_updates, last_reset, energy_offset=0.0):
         super().__init__(coordinator)
         HPGBaseSensor.__init__(self, sensor_type, ident)
         self._unique_id = f"{DOMAIN}.{ident}_{sensor_type}"
         self.entity_id = make_entity_id(ident, sensor_type)
         self._energy_updates = energy_updates
         self._last_reset = dt_util.utc_from_timestamp(last_reset)
+        self._energy_offset = energy_offset
         self._record_file = os.path.join(STORAGE_PATH, f"{entry_id}_state.json")
         self._reset_file = os.path.join(STORAGE_PATH, f"{entry_id}_reset.json")
         if self._sensor_type == SensorDeviceClass.ENERGY:
@@ -319,25 +364,98 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         if value is None:
             return STATE_UNKNOWN
         precision = PRECISION_MAP.get(self._sensor_type, 2)
+        if self._sensor_type == SensorDeviceClass.ENERGY and self._energy_offset:
+            # 显示校准：仅影响“总用电量”的显示值，设备读数与周期累计均不变
+            value = value + self._energy_offset
         return round(value, precision)
 
     @property
     def name(self):
         return HPG_SENSORS[self._sensor_type].name
 
+    @property
+    def period_sensors(self) -> dict:
+        """{周期: HPGRealSensor}，供服务层操作"""
+        return self._energy_updates or {}
+
+    @property
+    def energy_offset(self) -> float:
+        return self._energy_offset
+
     async def async_update_state(self, new_data):
         cur_time = dt_util.utcnow().timestamp()
         energy_value = new_data.get(SensorDeviceClass.ENERGY)
-        json_data = {"last_time": cur_time, "last_state": energy_value}
+        json_data = {
+            "last_time": cur_time,
+            "last_state": energy_value,
+            ENERGY_OFFSET_KEY: self._energy_offset,
+        }
         if self._energy_updates is not None:
-            for real_type in self._energy_updates:
-                json_data[real_type] = await self._energy_updates[real_type](cur_time, energy_value)
-            try:
-                await self.hass.async_add_executor_job(
-                    save_json, self.hass.config.path(self._record_file), json_data
-                )
-            except OSError as e:
-                _LOGGER.warning("Error saving %s: %s", self._record_file, e)
+            for real_type, real_sensor in self._energy_updates.items():
+                json_data[real_type] = await real_sensor.update_state(cur_time, energy_value)
+            await self._async_save(json_data)
+
+    async def _async_save(self, json_data):
+        try:
+            await self.hass.async_add_executor_job(
+                save_json, self.hass.config.path(self._record_file), json_data
+            )
+        except OSError as e:
+            _LOGGER.warning("Error saving %s: %s", self._record_file, e)
+
+    async def _async_save_current(self):
+        """把当前内存状态落盘（不重算增量，避免重复累加）"""
+        json_data = {ENERGY_OFFSET_KEY: self._energy_offset}
+        for real_type, real_sensor in self.period_sensors.items():
+            json_data[real_type] = {
+                "history_state": real_sensor.history_state,
+                "real_state": real_sensor.current_state,
+            }
+        last = next(iter(self.period_sensors.values()), None)
+        if last is not None:
+            json_data["last_state"] = last.last_state
+            json_data["last_time"] = last.last_time
+        await self._async_save(json_data)
+
+    async def async_reset_period(self, period: str = "all") -> list[str]:
+        """软复位：把指定周期的“当前累计”归零，设备计数与基线不动"""
+        targets = list(self.period_sensors) if period == "all" else [period]
+        done = []
+        for history_type in targets:
+            sensor = self.period_sensors.get(history_type)
+            if sensor is None:
+                continue
+            await sensor.reset_current()
+            done.append(history_type)
+        if done:
+            await self._async_save_current()
+            _LOGGER.warning("软复位完成（仅清本地累计，设备计数不变）：%s", ", ".join(done))
+        return done
+
+    async def async_reset_after_device_reset(self):
+        """硬件复位成功后的本地处理：清周期累计、重设基线、清掉校准偏移"""
+        for sensor in self.period_sensors.values():
+            await sensor.reset_current()
+            sensor.reset_baseline(0.0)
+        # 设备已从 0 重新计量，原有校准偏移不再有意义
+        self._energy_offset = 0.0
+        new_data = {**(self.coordinator.data or {}), SensorDeviceClass.ENERGY: 0.0}
+        self.coordinator.async_set_updated_data(new_data)
+        await self._async_save_current()
+
+    async def async_set_energy(self, value: float) -> float:
+        """显示校准：让总用电量显示为 value，返回实际生效的偏移量"""
+        raw = self.coordinator.data.get(SensorDeviceClass.ENERGY)
+        if raw is None:
+            raise ValueError("当前没有有效读数，无法校准")
+        self._energy_offset = round(value - raw, 3)
+        self.async_write_ha_state()
+        await self._async_save_current()
+        _LOGGER.warning(
+            "显示校准已生效：设备读数 %.3f kWh，显示 %.3f kWh，偏移 %+.3f kWh",
+            raw, value, self._energy_offset,
+        )
+        return self._energy_offset
 
     @property
     def extra_state_attributes(self):
