@@ -10,7 +10,6 @@ from .const import(
     COORDINATOR,
     DEFAULT_SCAN_INTERVAL,
     ENERGY_SENSOR,
-    UN_SUBSCRIPT,
     DEVICES,
     PROTOCOLS,
     STORAGE_PATH,
@@ -44,13 +43,6 @@ RESET_ENERGY_SCHEMA = vol.Schema(
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-async def update_listener(hass, config_entry):
-    """配置更新监听器"""
-    scan_interval = config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-    coordinator = hass.data[config_entry.entry_id][COORDINATOR]
-    coordinator.update_interval = timedelta(seconds=scan_interval)
 
 
 async def async_setup(hass: HomeAssistant, hass_config: dict):
@@ -104,8 +96,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
     await coordinator.async_config_entry_first_refresh()
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
-    hass.data[config_entry.entry_id][UN_SUBSCRIPT] = config_entry.add_update_listener(update_listener)
-
+    # 选项变更由 OptionsFlowWithReload 自动触发条目重载，
+    # 因此不再注册 update listener（两者共存会被 HA 判为错误，
+    # 且 listener 里改 update_interval 不会立即重排定时器）。
     return True
 
 
@@ -147,9 +140,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry):
     if host in hass.data[DOMAIN].get(DEVICES, []):
         hass.data[DOMAIN][DEVICES].remove(host)
 
-    unsub = hass.data[config_entry.entry_id].get(UN_SUBSCRIPT)
-    if unsub is not None:
-        unsub()
     hass.data.pop(config_entry.entry_id, None)
 
     # 注意：此处不清理 .storage 下的状态文件。

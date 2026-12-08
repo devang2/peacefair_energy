@@ -7,9 +7,8 @@ DEFAULT_PROTOCOL = "ModbusRTU Over UDP/IP"
 DEFAULT_PORT = 9000
 COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
-UN_SUBSCRIPT = "un_subscript"
 DEVICES = "devices"
-VERSION = "0.7.8"
+VERSION = "0.7.9"
 
 
 class ProtocolType(StrEnum):

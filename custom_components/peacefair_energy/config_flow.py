@@ -55,7 +55,13 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return OptionsFlowHandler()
 
 
-class OptionsFlowHandler(config_entries.OptionsFlow):
+class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
+    """选项流程。
+
+    继承 ``OptionsFlowWithReload``：保存后由 HA 自动重载配置条目，
+    新的采集间隔立即生效（旧做法是在 update listener 里改 ``update_interval``，
+    既不会重排定时器，也会与 HA 2026.12 的规则冲突）。
+    """
 
     async def async_step_init(self, user_input=None):
 
