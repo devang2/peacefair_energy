@@ -63,7 +63,8 @@ RESET_DEVICE_SCHEMA = vol.Schema(
 SET_ENERGY_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ENTITY_ID): cv.entity_id,
-        # 上限取 32 位电能寄存器的满量程（kWh），避免写入荒谬数值破坏统计
+        # 上限取 32 位电能寄存器的满量程（kWh）。注意这只是防呆，不是设备量程：
+        # PZEM-004T V3.0 实际计量范围约 9999.99 kWh，校准值超出没有意义但也不阻断
         vol.Required(ATTR_VALUE): vol.All(vol.Coerce(float), vol.Range(min=0, max=4294967)),
     }
 )

@@ -198,7 +198,8 @@ class ModbusHub:
                 ready, _, _ = select.select([sock], [], [], 0)
                 if not ready:
                     break
-                chunk = sock.recv(256)
+                is_dgram = sock.type == socket_module.SOCK_DGRAM
+                chunk = sock.recvfrom(256)[0] if is_dgram else sock.recv(256)
             except (OSError, ValueError):
                 break
             if not chunk:
@@ -212,7 +213,9 @@ class ModbusHub:
         if sock.type == socket_module.SOCK_DGRAM:
             data, addr = sock.recvfrom(256)
             if not udp_addr_matches(addr, self._host, self._port):
+                # 来源可疑的包留在 socket 里会污染下一轮轮询，这里顺手清掉
                 _LOGGER.warning("UDP 应答来源不符，已忽略 [%s]：%s", self.endpoint, addr)
+                self._drain(sock)
                 return b""
             return data
         buffer = b""

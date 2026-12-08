@@ -17,6 +17,7 @@ from logic import (
     energy_delta,
     is_number,
     is_period_boundary,
+    schema_version_is_newer,
     udp_addr_matches,
 )
 
@@ -179,3 +180,34 @@ def test_udp_addr_hostname_only_checks_port():
 @pytest.mark.parametrize("addr", [None, (), ("1.2.3.4",)])
 def test_udp_addr_malformed(addr):
     assert not udp_addr_matches(addr, "1.2.3.4", 9000)
+
+
+# ---------------------------------------------------------------- IP 归一化
+
+
+def test_udp_addr_matches_ipv6_equivalent_notation():
+    """同一地址的不同写法应视为相同（此前按字符串比较会误拒）"""
+    assert udp_addr_matches(("::1", 9000), "0:0:0:0:0:0:0:1", 9000)
+    assert udp_addr_matches(("0:0:0:0:0:0:0:1", 9000), "::1", 9000)
+
+
+def test_udp_addr_matches_ipv4_mapped_ipv6():
+    assert udp_addr_matches(("::ffff:192.168.2.14", 9000), "192.168.2.14", 9000)
+
+
+def test_udp_addr_rejects_non_ip_source():
+    """来源地址解析不成 IP 时直接拒绝"""
+    assert not udp_addr_matches(("not-an-ip", 9000), "192.168.2.14", 9000)
+
+
+# ---------------------------------------------------------------- 结构版本
+
+
+@pytest.mark.parametrize(("value", "expected"), [(2, True), (2.0, True), (1, False), (1.0, False), (0, False)])
+def test_schema_version_is_newer_numeric(value, expected):
+    assert schema_version_is_newer(value, 1) is expected
+
+
+@pytest.mark.parametrize("value", [None, "2", "abc", True, [], {}])
+def test_schema_version_non_numeric_is_not_newer(value):
+    assert schema_version_is_newer(value, 1) is False

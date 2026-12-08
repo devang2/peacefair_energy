@@ -41,6 +41,7 @@ from .logic import (
     energy_delta,
     is_number,
     is_period_boundary,
+    schema_version_is_newer,
     write_json_atomic,
 )
 
@@ -130,7 +131,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         _LOGGER.warning("Error reading %s: %s", record_file, e)
         json_data = {}
     file_version = json_data.get("schema_version", 0)
-    if isinstance(file_version, int) and file_version > STATE_SCHEMA_VERSION:
+    if schema_version_is_newer(file_version, STATE_SCHEMA_VERSION):
         _LOGGER.warning(
             "%s 由更高版本写入（结构版本 %s > %s），可能出现字段不兼容",
             record_file,

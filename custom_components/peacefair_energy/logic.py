@@ -86,18 +86,33 @@ def device_key(host: str, slave: int) -> str:
 def udp_addr_matches(addr, host: str, port: int) -> bool:
     """UDP 应答来源校验。
 
-    host 为 IP 字面量时，来源地址与端口都要匹配；host 为域名时无法本地校验，
-    只校验端口（避免每次收包都做一次 DNS 解析）。
+    host 为 IP 字面量时按 **IP 值**比较（同一地址的不同写法，如
+    ``::1`` / ``0:0:0:0:0:0:0:1``、``::ffff:192.168.2.14`` / ``192.168.2.14``
+    都视为相同），否则按端口比较——域名无法在不做 DNS 查询的前提下校验。
     """
     if not addr or len(addr) < 2:
         return False
     if addr[1] != port:
         return False
     try:
-        ipaddress.ip_address(host)
+        expected = ipaddress.ip_address(host)
     except ValueError:
         return True
-    return addr[0] == host
+    try:
+        actual = ipaddress.ip_address(addr[0])
+    except ValueError:
+        return False
+    # 双栈或 IPv4 映射写法（::ffff:192.168.2.14）统一按 IPv4 比较
+    if actual.version == 6 and actual.ipv4_mapped is not None:
+        actual = actual.ipv4_mapped
+    if expected.version == 6 and expected.ipv4_mapped is not None:
+        expected = expected.ipv4_mapped
+    return actual == expected
+
+
+def schema_version_is_newer(value, current: int) -> bool:
+    """state.json 的结构版本是否比当前代码更新（数值型才判断）"""
+    return is_number(value) and value > current
 
 
 def energy_delta(state, last_state) -> tuple[float | None, bool]:
