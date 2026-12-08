@@ -52,7 +52,9 @@ PZEM-004T的RX口和DT-06的TX口之间可以考虑串接1K左右电阻，防止
 
 # 集成安装
 
-使用HACS自定义存储库安装，或将本仓库中的`custom_components/peacefair_energy`下所有文件放到`<Your Home Assistant Config Folder>/custom_components/peacefair_energy`中，重新启动Home Assistant。
+> 升级已有安装、或想把 HACS/Marketplace 的仓库来源换成这个 fork，请先看 [README.md 的「安装与升级」](README.md#安装与升级)。那里写清了两种方式（直接覆盖文件 / 无损更换自定义存储库）以及必须避开的两个操作：在 Marketplace 里点“重新下载”、以及在 Marketplace 里卸载集成。
+
+通过 HACS 或 Marketplace 的自定义存储库安装（HA 2026.11 起 HACS 已被 Marketplace 取代），或把本仓库中的 `custom_components/peacefair_energy` 下所有文件放到 `<Your Home Assistant Config Folder>/custom_components/peacefair_energy` 中，重新启动 Home Assistant。
 
 
 # 配置
@@ -105,17 +107,16 @@ PZEM-004T的RX口和DT-06的TX口之间可以考虑串接1K左右电阻，防止
 
 
 ## 服务
-包含一个服务
 
-### peacefair_energy.reset_energy
+本维护版提供三个服务，作用对象互不重叠，详细用法见 [README.md 的「服务」章节](README.md#服务)：
 
-作用为重置总用电量
-
-| 参数 | 描述 | 示例 |
+| 服务 | 作用 | 是否影响设备 |
 | ---- | ---- | ---- |
-| entity_id | 要重置的总用电量实体 | sensor.IP_energy |
+| `peacefair_energy.reset_energy` | 软复位：只清本地日/周/月/年“当前累计”，设备计数不变 | 否 |
+| `peacefair_energy.reset_device_energy_danger` | 硬件复位：下发 0x42，清空设备电能计数，**不可恢复** | 是 |
+| `peacefair_energy.set_energy` | 显示校准：总电量显示为指定值，设备与统计不变 | 否 |
 
-*注意：重置总用电量不会影响各实时传感器及统计信息传感器的数值*
+*注意：软复位不影响设备内部读数与实时传感器（电压/电流/功率等）；硬件复位需要先在集成选项里打开开关，调用时还要传 `confirm: true`。*
 
 
 # Home Asssitant的能源
