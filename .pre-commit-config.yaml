@@ -1,0 +1,8 @@
+# 可选：本地提交前自动跑 ruff（需先 pip install pre-commit && pre-commit install）
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format

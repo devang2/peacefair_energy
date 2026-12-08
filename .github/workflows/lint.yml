@@ -1,0 +1,38 @@
+name: Lint & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Ruff + Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install tooling
+        # ruff 版本与 .pre-commit-config.yaml 保持一致：
+        # 只写 >= 会让 CI 取到更新的版本，新增规则时本地过、CI 红
+        run: |
+          python -m pip install --upgrade pip
+          pip install "ruff==0.17.6" pytest
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check custom_components tests
+
+      - name: Unit tests
+        # tests 只覆盖与 HA 无关的纯逻辑，不需要安装 homeassistant
+        run: pytest -q

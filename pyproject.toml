@@ -7,7 +7,7 @@ line-length = 120
 target-version = "py313"
 # 与 HA 官方一致：锁住最低版本，避免 ruff 升级带来新规则导致本地突然报错
 required-version = ">=0.17.6"
-extend-exclude = ["__pycache__", ".audit_check"]
+extend-exclude = ["__pycache__"]
 
 [tool.ruff.lint]
 select = [
@@ -29,7 +29,7 @@ select = [
     "UP",    # pyupgrade
 ]
 ignore = [
-    "E501",   # 行宽交给 ruff format 管理（与 HA 官方一致）
+    "E501",   # 行宽交给 ruff format 管理（同 HA 做法；本仓库 120 列，HA 用默认 88）
     "RUF001", # 字符串里的中文标点（如全角括号）属正常
     "RUF002", # 文档字符串里的中文标点
     "RUF003", # 注释里的中文标点
@@ -37,10 +37,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"] # pytest 断言就是 assert
-
-[tool.ruff.format]
-# 使用 ruff format 默认风格（双引号、自动换行），与 HA 官方一致
-docstring-code-format = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
