@@ -14,5 +14,16 @@
                 "title": "添加新设备"
             }
         }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Peacefair Energy Monitor 选项",
+                "description": "调整采集间隔。数值越小刷新越快，但对透传模块的压力也越大。",
+                "data": {
+                    "scan_interval": "采集间隔（秒）"
+                }
+            }
+        }
     }
 }

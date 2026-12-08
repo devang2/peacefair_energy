@@ -9,7 +9,7 @@ COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
 UN_SUBSCRIPT = "un_subscript"
 DEVICES = "devices"
-VERSION = "0.7.7"
+VERSION = "0.7.8"
 
 
 class ProtocolType(StrEnum):

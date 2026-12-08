@@ -50,7 +50,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
-        return OptionsFlowHandler(config_entry)
+        # HA 2025.12 起，config_entry 不再由构造函数传入，改由框架在流程启动后注入
+        # 到 self.config_entry；此处传参会在打开选项页时报 500 Internal Server Error。
+        return OptionsFlowHandler()
 
 
 class OptionsFlowHandler(config_entries.OptionsFlow):

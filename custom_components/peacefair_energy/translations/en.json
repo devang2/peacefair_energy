@@ -14,5 +14,16 @@
                 "title": "Add Device"
             }
         }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Peacefair Energy Monitor options",
+                "description": "Adjust the polling interval. Lower values refresh faster but put more load on the gateway.",
+                "data": {
+                    "scan_interval": "Scan interval (seconds)"
+                }
+            }
+        }
     }
 }

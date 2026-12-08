@@ -152,14 +152,21 @@ async def async_unload_entry(hass: HomeAssistant, config_entry):
         unsub()
     hass.data.pop(config_entry.entry_id, None)
 
-    # 清理存储文件
+    # 注意：此处不清理 .storage 下的状态文件。
+    # 卸载会发生在「重载集成 / 禁用集成 / 修改选项」时，若在这里删除 state.json，
+    # 日/周/月/年累计和历史数据会被清空（上游 issue #4、#8、#5 的共同原因）。
+    # 真正的清理由 async_remove_entry 在「删除集成条目」时执行。
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, config_entry):
+    """删除配置条目时才清理存储文件"""
     storage_path = hass.config.path(STORAGE_PATH)
     record_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_state.json"))
     reset_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_reset.json"))
     await hass.async_add_executor_job(
         _cleanup_storage_files, record_file, reset_file, storage_path
     )
-    return True
 
 
 class PeacefairCoordinator(DataUpdateCoordinator):
