@@ -2,8 +2,11 @@
 
 ## 0.7.11
 
-- 新增 `diagnostics.py`：支持「下载诊断信息」，输出配置（设备地址末段掩码）、Modbus 通信状态（协议/端口/从站/pymodbus 版本/参数名/连续失败次数/是否离线）、各周期累计与校准偏移、状态文件是否存在及大小。
-- 总用电量实体新增属性 `device_energy`（设备原始读数）与 `energy_offset`（显示校准偏移），便于核对显示值与设备读数。
+- 新增 `diagnostics.py`：支持「下载诊断信息」，输出配置、Modbus 通信状态、各周期累计与校准偏移、状态文件信息。
+- 修复 **0.7.10 中三个服务实际不可用**的问题：`HPGRealSensor` 缺少 `history_state` 属性，导致软复位/显示校准/硬件复位后的落盘一律抛 `AttributeError`（服务报错，且改动只在内存生效、重启后丢失）。
+- 修复诊断不输出 `modbus` / `energy` 段：coordinator 实际存放在 `hass.data[entry_id]` 下，不是 `hass.data[DOMAIN]` 下。
+- 诊断安全与性能：设备地址按 IPv4/IPv6/主机名分别掩码，标题若是地址也一并掩码；取锁与文件 `stat` 移到 executor，避免阻塞事件循环。
+- 总用电量实体新增属性 `device_energy`（设备原始读数）与 `energy_offset`（显示校准偏移）；`coordinator.data` 为空时不再抛 `AttributeError`。
 - 静态检查：`ruff`（F/B/E9 真实缺陷规则）全通过。
 
 ## 0.7.10

@@ -269,6 +269,11 @@ class HPGRealSensor(HPGBaseSensor):
         return self._state
 
     @property
+    def history_state(self):
+        """上一周期值：委托给关联的 history 传感器（持久化需要）"""
+        return self._history_sensor.history_state
+
+    @property
     def last_state(self):
         return self._last_state
 
@@ -456,7 +461,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         if self._sensor_type != SensorDeviceClass.ENERGY:
             return {}
         return {
-            "device_energy": self.coordinator.data.get(SensorDeviceClass.ENERGY),
+            "device_energy": (self.coordinator.data or {}).get(SensorDeviceClass.ENERGY),
             "energy_offset": self._energy_offset,
         }
 
