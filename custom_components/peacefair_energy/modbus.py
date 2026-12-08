@@ -118,7 +118,7 @@ class ModbusHub:
         if client_cls is None:
             raise ValueError(f"不支持的协议: {protocol}")
         self._client = client_cls(
-            host=host, port=port, framer=FramerType.RTU, timeout=2, retries=3
+            host=host, port=port, framer=FramerType.RTU, timeout=self._timeout, retries=3
         )
         _LOGGER.debug(
             "Modbus 客户端已创建: %s %s:%s slave=%s pymodbus=%s 从站参数名=%s",
@@ -231,14 +231,14 @@ class ModbusHub:
             _LOGGER.warning("Modbus 客户端未建立连接，无法发送原始帧 [%s]", self.endpoint)
             return None
 
-        prev_timeout = None
+        prev_timeout = -1  # -1 表示未知，不恢复
         try:
             # 给本次收发一个明确的截止时间，避免设备不应答时永久挂住 executor 线程
             try:
                 prev_timeout = sock.gettimeout()
                 sock.settimeout(self._timeout)
             except OSError:
-                prev_timeout = None
+                prev_timeout = -1
 
             if sock.type == socket_module.SOCK_DGRAM:
                 sock.sendto(frame, (self._host, self._port))
@@ -254,7 +254,7 @@ class ModbusHub:
             self._mark_failure(f"原始帧收发失败: {e}")
             return None
         finally:
-            if prev_timeout is not None:
+            if prev_timeout != -1:
                 try:
                     sock.settimeout(prev_timeout)
                 except OSError:
