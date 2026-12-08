@@ -23,26 +23,30 @@ from homeassistant.const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+STEP_USER_DATA_SCHEMA = vol.Schema({
+    vol.Required(CONF_PROTOCOL, default=DEFAULT_PROTOCOL): vol.In(PROTOCOLS.keys()),
+    vol.Required(CONF_HOST): vol.All(str, vol.Length(min=1)),
+    vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+    vol.Required(CONF_SLAVE, default=DEFAULT_SLAVE): vol.All(vol.Coerce(int), vol.Range(min=1, max=247))
+})
+
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    async def async_step_user(self, user_input=None, error=None):
 
+    async def async_step_user(self, user_input=None):
+        errors = {}
         if user_input is not None:
             if DOMAIN in self.hass.data and DEVICES in self.hass.data[DOMAIN] and \
                     user_input[CONF_HOST] in self.hass.data[DOMAIN][DEVICES]:
-                return await self.async_step_user(error="device_exist")
+                errors["base"] = "device_exist"
             else:
                 return self.async_create_entry(title=user_input[CONF_HOST], data=user_input)
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({
-                vol.Required(CONF_PROTOCOL, default=DEFAULT_PROTOCOL): vol.In(PROTOCOLS.keys()),
-                vol.Required(CONF_HOST): str,
-                vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.Coerce(int),
-                vol.Required(CONF_SLAVE, default=DEFAULT_SLAVE): vol.Coerce(int)
-            }),
-            errors={"base": error} if error else None
+            data_schema=STEP_USER_DATA_SCHEMA,
+            errors=errors or None,
         )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
@@ -50,9 +54,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OptionsFlowHandler(config_entries.OptionsFlow):
-
-    def __init__(self, config_entry: config_entries.ConfigEntry):
-        self.config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
 
@@ -69,6 +70,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_SCAN_INTERVAL,
                     default=scan_interval,
-                ): vol.All(vol.Coerce(int)),
+                ): vol.All(vol.Coerce(int), vol.Range(min=5, max=3600)),
             }),
         )

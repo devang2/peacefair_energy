@@ -1,8 +1,10 @@
 # Peacefair Energy Monitor
 
+> 本项目为个人维护版本（维护者：Devang），基于上游停更代码持续修复，已适配新版 pymodbus，与本仓库以外的版本不通用。概览见 [README.md](README.md)。
+
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
 
-[English](https://github.com/georgezhao2010/peacefair_energy/blob/main/README.md) | 简体中文
+[English](README.md) | 简体中文
 
 使用培正PZEM-004T交流通讯盒进行用电信息采集的Home Assistant集成，支持Home Assistant 2021.8.X后新增的能源功能。
 
@@ -50,7 +52,7 @@ PZEM-004T的RX口和DT-06的TX口之间可以考虑串接1K左右电阻，防止
 
 # 集成安装
 
-使用HACS自定义存储库安装，或者从[Latest release](https://github/georgezhao2010/peacefair_energy/release/latest)下载最新的Release版本，将其中的`custom_components/peacefair_energy`下所有文件放到`<Your Home Assistant Config Folder>/custom_components/peacefair_energy`中，重新启动Home Assistant。
+使用HACS自定义存储库安装，或将本仓库中的`custom_components/peacefair_energy`下所有文件放到`<Your Home Assistant Config Folder>/custom_components/peacefair_energy`中，重新启动Home Assistant。
 
 
 # 配置
@@ -118,8 +120,7 @@ PZEM-004T的RX口和DT-06的TX口之间可以考虑串接1K左右电阻，防止
 
 # Home Asssitant的能源
 在Home Assistant 2021.8.X中新增的能源功能，可以使用集成中的"总用电量"传感器作为能源消耗的统计依据。
-如果你是国网北京电力的用户，可以使用[bj_sgcc_energy](https://github.com/georgezhao2010/bj_sgcc_energy)作为电费单价实体。
-不是国网北京电力的用户也没关系，可以使用本集成中的本月用电量、今年用电量，根据当地的用电收费政策，使用模版计算出用电单价来。
+非国网北京电力的用户，也可以使用本集成中的本月用电量、今年用电量，根据当地的用电收费政策，使用模版计算出用电单价来。
 ![IMG](https://user-images.githubusercontent.com/27534713/130241300-1307c9ff-0f10-47f0-bd62-c601a99a0cd9.png)
 
 
