@@ -135,6 +135,22 @@ class ModbusHub:
         """便于日志定位的设备标识"""
         return f"{self._protocol} {self._host}:{self._port} slave={self._slave}"
 
+    def diagnostics(self) -> dict:
+        """运行状态快照（供 diagnostics 导出与实体属性使用）"""
+        with self._lock:
+            return {
+                "protocol": self._protocol,
+                "host": self._host,
+                "port": self._port,
+                "slave": self._slave,
+                "pymodbus_version": PYMODBUS_VERSION,
+                "slave_kwarg": self._slave_kwarg,
+                "timeout": self._timeout,
+                "connected": bool(getattr(self._client, "connected", False)),
+                "consecutive_failures": self._fail_count,
+                "offline": self._offline,
+            }
+
     def connect(self) -> bool:
         """连接到 Modbus 设备"""
         with self._lock:

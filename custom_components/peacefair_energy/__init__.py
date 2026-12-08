@@ -240,6 +240,11 @@ class PeacefairCoordinator(DataUpdateCoordinator):
     def host(self):
         return self._host
 
+    @property
+    def hub_diagnostics(self) -> dict:
+        """Modbus 通信层状态快照"""
+        return self._hub.diagnostics()
+
     def close(self):
         """关闭 Modbus 连接（同步，需在 executor 中调用）"""
         self._hub.close()

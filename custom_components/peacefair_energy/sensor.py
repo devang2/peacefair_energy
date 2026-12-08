@@ -452,7 +452,13 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
 
     @property
     def extra_state_attributes(self):
-        return {}
+        """仅总用电量暴露校准相关指标，便于排查显示与设备读数不一致"""
+        if self._sensor_type != SensorDeviceClass.ENERGY:
+            return {}
+        return {
+            "device_energy": self.coordinator.data.get(SensorDeviceClass.ENERGY),
+            "energy_offset": self._energy_offset,
+        }
 
     async def async_reset(self):
         self._last_reset = dt_util.now()
