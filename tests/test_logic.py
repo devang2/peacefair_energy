@@ -10,10 +10,14 @@ from logic import (
     HISTORY_MONTH,
     HISTORY_WEEK,
     HISTORY_YEAR,
+    as_float,
     build_reset_energy_frame,
     crc16,
+    device_key,
     energy_delta,
+    is_number,
     is_period_boundary,
+    udp_addr_matches,
 )
 
 
@@ -108,3 +112,70 @@ def test_delta_decrease_to_zero_is_reset():
 @pytest.mark.parametrize(("state", "last_state"), [(None, 10.0), (10.0, None), (None, None)])
 def test_delta_missing_value_returns_none(state, last_state):
     assert energy_delta(state, last_state) == (None, False)
+
+
+# ---------------------------------------------------------------- 数值净化
+
+
+@pytest.mark.parametrize("value", [0, 1, 1.5, -2.5])
+def test_is_number_true(value):
+    assert is_number(value)
+
+
+@pytest.mark.parametrize("value", [None, "1.5", "abc", True, False, [], {}])
+def test_is_number_false(value):
+    assert not is_number(value)
+
+
+def test_as_float_accepts_numbers():
+    assert as_float(3) == 3.0
+    assert as_float(3.5) == 3.5
+
+
+@pytest.mark.parametrize("value", [None, "3.5", True, {}, []])
+def test_as_float_rejects_non_numbers(value):
+    assert as_float(value) is None
+
+
+def test_delta_ignores_corrupted_baseline():
+    """手改坏的 state.json（字符串读数）不能让整轮更新抛异常"""
+    assert energy_delta(12.5, "9537") == (None, False)
+    assert energy_delta("12.5", 10.0) == (None, False)
+
+
+# ---------------------------------------------------------------- 设备键
+
+
+def test_device_key_includes_slave():
+    """同一网关可挂多个从站，键必须带上从站号"""
+    assert device_key("192.168.2.14", 1) != device_key("192.168.2.14", 2)
+
+
+def test_device_key_format():
+    assert device_key("192.168.2.14", 3) == "192.168.2.14:3"
+
+
+# ---------------------------------------------------------------- UDP 来源校验
+
+
+def test_udp_addr_matches_ip_exact():
+    assert udp_addr_matches(("192.168.2.14", 9000), "192.168.2.14", 9000)
+
+
+def test_udp_addr_rejects_other_host():
+    assert not udp_addr_matches(("192.168.2.99", 9000), "192.168.2.14", 9000)
+
+
+def test_udp_addr_rejects_other_port():
+    assert not udp_addr_matches(("192.168.2.14", 9001), "192.168.2.14", 9000)
+
+
+def test_udp_addr_hostname_only_checks_port():
+    """host 是域名时不下结论，只校验端口"""
+    assert udp_addr_matches(("10.0.0.5", 9000), "pzem.local", 9000)
+    assert not udp_addr_matches(("10.0.0.5", 9001), "pzem.local", 9000)
+
+
+@pytest.mark.parametrize("addr", [None, (), ("1.2.3.4",)])
+def test_udp_addr_malformed(addr):
+    assert not udp_addr_matches(addr, "1.2.3.4", 9000)

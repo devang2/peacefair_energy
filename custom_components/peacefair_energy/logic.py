@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import tempfile
@@ -65,6 +66,40 @@ def is_period_boundary(history_type: str, last_local, current_local) -> bool:
     return False
 
 
+def is_number(value) -> bool:
+    """是否为有效数值（排除 bool、None、字符串）"""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def as_float(value) -> float | None:
+    """把外部来源（如手改过的 JSON）的值转成 float，非法则返回 None"""
+    if not is_number(value):
+        return None
+    return float(value)
+
+
+def device_key(host: str, slave: int) -> str:
+    """同一网关可能挂多个从站，重复校验与去重都必须带上从站号"""
+    return f"{host}:{slave}"
+
+
+def udp_addr_matches(addr, host: str, port: int) -> bool:
+    """UDP 应答来源校验。
+
+    host 为 IP 字面量时，来源地址与端口都要匹配；host 为域名时无法本地校验，
+    只校验端口（避免每次收包都做一次 DNS 解析）。
+    """
+    if not addr or len(addr) < 2:
+        return False
+    if addr[1] != port:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return addr[0] == host
+
+
 def energy_delta(state, last_state) -> tuple[float | None, bool]:
     """计算两次读数之间的增量，返回 ``(增量, 是否判定为计数器复位)``
 
@@ -75,7 +110,7 @@ def energy_delta(state, last_state) -> tuple[float | None, bool]:
     不再尝试识别 32 位回绕：真实回绕需要计数器跑到 429 万 kWh，家用场景不现实，
     而把复位误判成回绕会写入天文数字污染日/周/月/年统计，代价不对称。
     """
-    if state is None or last_state is None:
+    if not is_number(state) or not is_number(last_state):
         return None, False
     if state >= last_state:
         return round(state - last_state, 3), False

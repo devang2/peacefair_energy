@@ -26,6 +26,7 @@ from .const import (
     DOMAIN,
     ENERGY_OFFSET_KEY,
     ENERGY_SENSOR,
+    STATE_SCHEMA_VERSION,
     STORAGE_PATH,
     VERSION,
     make_entity_id,
@@ -36,7 +37,9 @@ from .logic import (
     HISTORY_MONTH,
     HISTORY_WEEK,
     HISTORY_YEAR,
+    as_float,
     energy_delta,
+    is_number,
     is_period_boundary,
     write_json_atomic,
 )
@@ -76,7 +79,7 @@ HPG_SENSORS = {
         name="Energy", unit=UnitOfEnergy.KILO_WATT_HOUR, state_class="total_increasing"
     ),
     SensorDeviceClass.POWER_FACTOR: SensorSpec(name="Power Factor"),
-    SensorDeviceClass.FREQUENCY: SensorSpec(name="Power Frequency", unit=UnitOfFrequency.HERTZ, icon="hass:current-ac"),
+    SensorDeviceClass.FREQUENCY: SensorSpec(name="Power Frequency", unit=UnitOfFrequency.HERTZ, icon="mdi:current-ac"),
 }
 
 HISTORIES = {
@@ -126,25 +129,34 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     except (OSError, json.JSONDecodeError) as e:
         _LOGGER.warning("Error reading %s: %s", record_file, e)
         json_data = {}
+    file_version = json_data.get("schema_version", 0)
+    if isinstance(file_version, int) and file_version > STATE_SCHEMA_VERSION:
+        _LOGGER.warning(
+            "%s 由更高版本写入（结构版本 %s > %s），可能出现字段不兼容",
+            record_file,
+            file_version,
+            STATE_SCHEMA_VERSION,
+        )
     for history_type in HISTORIES:
         state = None
-        if history_type in json_data:
-            state = json_data[history_type].get("history_state")
+        entry_data = json_data.get(history_type)
+        if isinstance(entry_data, dict):
+            state = as_float(entry_data.get("history_state"))
         _LOGGER.debug("Load %s history data %s", history_type, state)
         h_sensor = HPGHistorySensor(history_type, SensorDeviceClass.ENERGY, ident, state)
         sensors.append(h_sensor)
         state = None
         last_state = None
         last_time = 0
-        if history_type in json_data:
-            state = json_data[history_type].get("real_state")
-            last_state = json_data.get("last_state")
-            last_time = json_data.get("last_time", 0)
+        if isinstance(entry_data, dict):
+            state = as_float(entry_data.get("real_state"))
+            last_state = as_float(json_data.get("last_state"))
+            last_time = as_float(json_data.get("last_time")) or 0
         r_sensor = HPGRealSensor(history_type, SensorDeviceClass.ENERGY, ident, h_sensor, state, last_state, last_time)
         sensors.append(r_sensor)
         # 保存实体对象本身：软复位/校准服务需要操作这些实例
         updates[history_type] = r_sensor
-    energy_offset = json_data.get(ENERGY_OFFSET_KEY, 0.0) or 0.0
+    energy_offset = as_float(json_data.get(ENERGY_OFFSET_KEY)) or 0.0
     # 读取reset文件
     try:
         async with aiofiles.open(reset_file) as fdesc:
@@ -155,7 +167,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     except (OSError, json.JSONDecodeError) as e:
         _LOGGER.warning("Error reading %s: %s", reset_file, e)
         json_data = {}
-    last_reset = json_data.get("last_reset", 0)
+    last_reset = as_float(json_data.get("last_reset")) or 0
     for sensor_type in HPG_SENSORS:
         sensor = HPGSensor(coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset, energy_offset)
         sensors.append(sensor)
@@ -285,7 +297,7 @@ class HPGRealSensor(HPGBaseSensor):
         self._last_state = value
 
     async def update_state(self, cur_time, state):
-        if state is None:
+        if not is_number(state):
             # 读数缺失：保持基线与累计不动，等下一次有效读数再计算
             self.async_write_ha_state()
             return {
@@ -341,7 +353,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         precision = PRECISION_MAP.get(self._sensor_type, 2)
         if self._sensor_type == SensorDeviceClass.ENERGY and self._energy_offset:
             # 显示校准：仅影响“总用电量”的显示值，设备读数与周期累计均不变
-            value = value + self._energy_offset
+            value = max(0.0, value + self._energy_offset)
         return round(value, precision)
 
     @property
@@ -371,7 +383,10 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         而不是本次采集到的原始读数：读数为 None 时基线不应被写成 None，
         否则重启后首轮增量会丢。
         """
-        record: dict = {ENERGY_OFFSET_KEY: self._energy_offset}
+        record: dict = {
+            "schema_version": STATE_SCHEMA_VERSION,
+            ENERGY_OFFSET_KEY: self._energy_offset,
+        }
         for real_type, real_sensor in self.period_sensors.items():
             record[real_type] = {
                 "history_state": real_sensor.history_state,

@@ -8,7 +8,7 @@ DEFAULT_PORT = 9000
 COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
 DEVICES = "devices"
-VERSION = "0.7.12"
+VERSION = "0.7.13"
 
 # 配置项：是否允许调用硬件复位服务（默认禁止，属于不可恢复操作）
 CONF_ALLOW_DEVICE_RESET = "allow_device_reset"
@@ -16,6 +16,9 @@ DEFAULT_ALLOW_DEVICE_RESET = False
 
 # state.json 中保存的显示校准偏移量（kWh）
 ENERGY_OFFSET_KEY = "energy_offset"
+
+# state.json 的结构版本，将来加字段时用于迁移
+STATE_SCHEMA_VERSION = 1
 
 
 class ProtocolType(StrEnum):

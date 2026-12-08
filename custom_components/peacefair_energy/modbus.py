@@ -1,4 +1,5 @@
 import logging
+import select
 import socket as socket_module
 import threading
 from contextlib import suppress
@@ -13,6 +14,7 @@ from .logic import (
     RESET_FRAME_SIZE,
     build_reset_energy_frame,
     crc16,
+    udp_addr_matches,
 )
 
 try:
@@ -182,10 +184,37 @@ class ModbusHub:
             self._mark_failure(f"读取输入寄存器失败: {e}")
             return None
 
+    def _drain(self, sock) -> None:
+        """清掉 socket 里的残留字节。
+
+        部分透传网关会把请求帧原样回显，或对 0x42 返回超出预期的长度；
+        这些字节若留到下一次轮询，会让 framer 解析错位。这里在持锁期间读空。
+        """
+        if not hasattr(sock, "fileno"):
+            return
+        drained = 0
+        while True:
+            try:
+                ready, _, _ = select.select([sock], [], [], 0)
+                if not ready:
+                    break
+                chunk = sock.recv(256)
+            except (OSError, ValueError):
+                break
+            if not chunk:
+                break
+            drained += len(chunk)
+        if drained:
+            _LOGGER.debug("清掉 %d 字节残留数据 [%s]", drained, self.endpoint)
+
     def _read_frame(self, sock, size: int) -> bytes:
         """从 socket 读取指定长度的字节（UDP 取整个数据报）"""
         if sock.type == socket_module.SOCK_DGRAM:
-            return sock.recvfrom(256)[0]
+            data, addr = sock.recvfrom(256)
+            if not udp_addr_matches(addr, self._host, self._port):
+                _LOGGER.warning("UDP 应答来源不符，已忽略 [%s]：%s", self.endpoint, addr)
+                return b""
+            return data
         buffer = b""
         while len(buffer) < size:
             chunk = sock.recv(size - len(buffer))
@@ -224,6 +253,7 @@ class ModbusHub:
             # 异常应答为 5 字节（地址 + 0xC2 + 异常码 + CRC）
             if len(response) >= 2 and response[1] == 0xC2 and len(response) == expect_len:
                 response += self._read_frame(sock, expect_len - len(response) + 1)
+            self._drain(sock)
             return response or None
         except OSError as e:
             self._mark_failure(f"原始帧收发失败: {e}")

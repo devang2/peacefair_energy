@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
     PROTOCOLS,
 )
+from .logic import device_key
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,10 +41,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
+            key = device_key(user_input[CONF_HOST], user_input[CONF_SLAVE])
             if (
                 DOMAIN in self.hass.data
                 and DEVICES in self.hass.data[DOMAIN]
-                and user_input[CONF_HOST] in self.hass.data[DOMAIN][DEVICES]
+                and key in self.hass.data[DOMAIN][DEVICES]
             ):
                 errors["base"] = "device_exist"
             else:

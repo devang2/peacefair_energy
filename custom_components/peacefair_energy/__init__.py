@@ -32,6 +32,7 @@ from .const import (
     make_entity_id,
     sanitize_host,
 )
+from .logic import device_key
 from .modbus import ModbusHub
 
 SERVICE_RESET_ENERGY = "reset_energy"
@@ -62,7 +63,8 @@ RESET_DEVICE_SCHEMA = vol.Schema(
 SET_ENERGY_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ENTITY_ID): cv.entity_id,
-        vol.Required(ATTR_VALUE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        # 上限取 32 位电能寄存器的满量程（kWh），避免写入荒谬数值破坏统计
+        vol.Required(ATTR_VALUE): vol.All(vol.Coerce(float), vol.Range(min=0, max=4294967)),
     }
 )
 
@@ -136,7 +138,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
     slave = config[CONF_SLAVE]
     scan_interval = config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 
-    hass.data.setdefault(DOMAIN, {}).setdefault(DEVICES, []).append(host)
+    hass.data.setdefault(DOMAIN, {}).setdefault(DEVICES, []).append(device_key(host, slave))
     hass.data.setdefault(config_entry.entry_id, {})
 
     coordinator = PeacefairCoordinator(hass, config_entry, protocol, host, port, slave, scan_interval)
@@ -181,9 +183,9 @@ async def async_unload_entry(hass: HomeAssistant, config_entry):
     if energy_sensor is not None:
         energy_sensors.remove(energy_sensor)
 
-    host = config_entry.data[CONF_HOST]
-    if host in domain_data.get(DEVICES, []):
-        domain_data[DEVICES].remove(host)
+    key = device_key(config_entry.data[CONF_HOST], config_entry.data[CONF_SLAVE])
+    if key in domain_data.get(DEVICES, []):
+        domain_data[DEVICES].remove(key)
 
     hass.data.pop(config_entry.entry_id, None)
 
