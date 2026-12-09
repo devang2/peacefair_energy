@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import os
 from dataclasses import dataclass
@@ -41,6 +40,8 @@ from .logic import (
     energy_delta,
     is_number,
     is_period_boundary,
+    parse_state_json,
+    prune_corrupt_backups,
     schema_version_is_newer,
     write_json_atomic,
 )
@@ -103,6 +104,67 @@ HISTORIES = {
 }
 
 
+# 同目录最多保留的损坏状态文件份数
+_CORRUPT_BACKUPS_KEPT = 3
+# 状态文件读取的重试次数与间隔（应对杀毒/备份进程造成的瞬时占用）
+_READ_ATTEMPTS = 3
+_READ_RETRY_DELAY = 0.1
+
+
+def _quarantine_corrupt_file(path: str) -> str | None:
+    """把损坏的状态文件改名留档（同步，需在 executor 中调用）。
+
+    直接丢弃会让累计数据静默归零且无从追查，改名后至少能人工抢救。
+    """
+    target = f"{path}.corrupt-{dt_util.utcnow().strftime('%Y%m%d%H%M%S%f')}"
+    try:
+        os.replace(path, target)
+    except OSError:
+        return None
+    pruned = prune_corrupt_backups(os.path.dirname(path), os.path.basename(path), keep=_CORRUPT_BACKUPS_KEPT)
+    if pruned:
+        _LOGGER.debug("清理过期损坏备份: %s", ", ".join(pruned))
+    return target
+
+
+async def _async_read_state_file(hass, path: str, label: str) -> dict:
+    """读取状态文件。
+
+    - 文件不存在（首次安装）→ 空 dict，不算异常；
+    - OSError（权限/被占用）→ 只记日志，**不隔离**，避免瞬时故障把完好文件移走；
+    - 内容非法或不是 JSON 对象 → 隔离留档后按空数据处理。
+    """
+    for attempt in range(_READ_ATTEMPTS):
+        try:
+            async with aiofiles.open(path) as fdesc:
+                content = await fdesc.read()
+            break
+        except FileNotFoundError:
+            return {}
+        except OSError as e:
+            # 权限/被占用往往是瞬时的（杀毒软件、备份进程），短暂重试一次能救回来；
+            # 仍失败则明确说明后果：本次按空数据处理，下次成功保存会覆盖原文件。
+            if attempt == _READ_ATTEMPTS - 1:
+                _LOGGER.warning(
+                    "读取 %s 失败（%s）：%s；本次按空数据处理，下一次成功保存会覆盖原文件",
+                    label,
+                    path,
+                    e,
+                )
+                return {}
+            await asyncio.sleep(_READ_RETRY_DELAY)
+
+    data = parse_state_json(content)
+    if data is not None:
+        return data
+
+    _LOGGER.warning("%s 内容无法解析（%s），按损坏处理", label, path)
+    quarantined = await hass.async_add_executor_job(_quarantine_corrupt_file, path)
+    if quarantined:
+        _LOGGER.warning("%s 已改名留档为 %s；日/周/月/年累计将从 0 重新开始", label, quarantined)
+    return {}
+
+
 def _ensure_storage_dir(storage_dir):
     """确保存储目录存在（同步，需在 executor 中调用）"""
     if os.path.isfile(storage_dir):
@@ -120,16 +182,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     await hass.async_add_executor_job(_ensure_storage_dir, storage_dir)
     record_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_state.json"))
     reset_file = hass.config.path(os.path.join(STORAGE_PATH, f"{config_entry.entry_id}_reset.json"))
-    # 读取历史记录文件
-    try:
-        async with aiofiles.open(record_file) as fdesc:
-            content = await fdesc.read()
-            json_data = json.loads(content) if content else {}
-    except FileNotFoundError:
-        json_data = {}
-    except (OSError, json.JSONDecodeError) as e:
-        _LOGGER.warning("Error reading %s: %s", record_file, e)
-        json_data = {}
+    json_data = await _async_read_state_file(hass, record_file, "状态文件")
     file_version = json_data.get("schema_version", 0)
     if schema_version_is_newer(file_version, STATE_SCHEMA_VERSION):
         _LOGGER.warning(
@@ -158,16 +211,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         # 保存实体对象本身：软复位/校准服务需要操作这些实例
         updates[history_type] = r_sensor
     energy_offset = as_float(json_data.get(ENERGY_OFFSET_KEY)) or 0.0
-    # 读取reset文件
-    try:
-        async with aiofiles.open(reset_file) as fdesc:
-            content = await fdesc.read()
-            json_data = json.loads(content) if content else {}
-    except FileNotFoundError:
-        json_data = {}
-    except (OSError, json.JSONDecodeError) as e:
-        _LOGGER.warning("Error reading %s: %s", reset_file, e)
-        json_data = {}
+    json_data = await _async_read_state_file(hass, reset_file, "复位记录")
     last_reset = as_float(json_data.get("last_reset")) or 0
     for sensor_type in HPG_SENSORS:
         sensor = HPGSensor(coordinator, config_entry.entry_id, sensor_type, ident, updates, last_reset, energy_offset)
@@ -338,7 +382,7 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         self._unique_id = f"{DOMAIN}.{ident}_{sensor_type}"
         self.entity_id = make_entity_id(ident, sensor_type)
         self._energy_updates = energy_updates
-        self._last_reset = dt_util.utc_from_timestamp(last_reset)
+        self._last_reset = dt_util.utc_from_timestamp(last_reset) if last_reset else None
         self._energy_offset = energy_offset
         self._save_lock = asyncio.Lock()
         self._record_file = os.path.join(STORAGE_PATH, f"{entry_id}_state.json")
@@ -462,10 +506,11 @@ class HPGSensor(CoordinatorEntity, HPGBaseSensor):
         return {
             "device_energy": (self.coordinator.data or {}).get(SensorDeviceClass.ENERGY),
             "energy_offset": self._energy_offset,
+            "last_reset": self._last_reset.isoformat() if self._last_reset else None,
         }
 
     async def async_reset(self):
-        self._last_reset = dt_util.now()
+        self._last_reset = dt_util.utcnow()
         json_data = {"last_reset": self._last_reset.timestamp()}
         _LOGGER.debug("Energy reset")
         try:

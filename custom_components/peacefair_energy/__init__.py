@@ -139,7 +139,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry):
     slave = config[CONF_SLAVE]
     scan_interval = config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 
-    hass.data.setdefault(DOMAIN, {}).setdefault(DEVICES, []).append(device_key(host, slave))
+    devices = hass.data.setdefault(DOMAIN, {}).setdefault(DEVICES, [])
+    key = device_key(host, slave)
+    if key not in devices:
+        # setup 失败重试时不能重复登记，否则删除条目后仍会误报“设备已存在”
+        devices.append(key)
     hass.data.setdefault(config_entry.entry_id, {})
 
     coordinator = PeacefairCoordinator(hass, config_entry, protocol, host, port, slave, scan_interval)

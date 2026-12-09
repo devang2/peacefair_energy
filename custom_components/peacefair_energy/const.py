@@ -1,3 +1,4 @@
+import re
 from enum import StrEnum
 
 DOMAIN = "peacefair_energy"
@@ -8,7 +9,7 @@ DEFAULT_PORT = 9000
 COORDINATOR = "coordinator"
 ENERGY_SENSOR = "energy_sensor"
 DEVICES = "devices"
-VERSION = "0.7.13"
+VERSION = "0.7.14"
 
 # 配置项：是否允许调用硬件复位服务（默认禁止，属于不可恢复操作）
 CONF_ALLOW_DEVICE_RESET = "allow_device_reset"
@@ -34,9 +35,18 @@ STORAGE_PATH = f".storage/{DOMAIN}"
 PLATFORMS = ["sensor"]
 
 
-def sanitize_host(host: str) -> str:
-    """将 IP 地址中的点和冒号替换为下划线，用作实体标识符（兼容 IPv4/IPv6）"""
-    return host.replace(".", "_").replace(":", "_")
+def sanitize_host(host: str | None) -> str:
+    """把主机名 / IP 转成合法的 entity_id 片段。
+
+    HA 的 entity_id 只允许 ``[a-z0-9_]``，且不能出现连续下划线、也不能以
+    下划线开头或结尾（见 ``homeassistant.core.VALID_ENTITY_ID``）。此前只把
+    ``.`` 和 ``:`` 换成下划线，遇到连字符主机名（``pzem-004t.local``）、大写、
+    空格或 IPv6 的 ``::`` 会产出非法 entity_id。
+
+    IPv4 的输出与旧实现完全一致（``192.168.2.14`` → ``192_168_2_14``）。
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", (host or "").strip().lower()).strip("_")
+    return slug or "device"
 
 
 def make_entity_id(ident: str, suffix: str) -> str:

@@ -177,6 +177,10 @@ class ModbusHub:
             _LOGGER.debug("从站参数名不适用，改用 %s=", self._slave_kwarg)
             try:
                 return self._client.read_input_registers(address, count=count, **{self._slave_kwarg: self._slave})
+            except TypeError as e:
+                # 两个参数名都不被接受：说明 pymodbus 版本超出预期，按失败处理而不是让异常冒泡
+                self._mark_failure(f"从站参数名均不被接受: {e}")
+                return None
             except _MODBUS_EXCEPTIONS as e:
                 self._mark_failure(f"读取输入寄存器失败: {e}")
                 return None

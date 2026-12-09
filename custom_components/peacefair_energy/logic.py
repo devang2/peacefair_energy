@@ -176,3 +176,40 @@ def write_json_atomic(path: str, data: dict) -> None:
             with suppress(OSError):
                 os.unlink(tmp_path)
             raise
+
+
+def prune_corrupt_backups(directory: str, stem: str, keep: int = 3) -> list[str]:
+    """只保留最新的 ``keep`` 份 ``<stem>.corrupt-*`` 备份，返回被删除的文件名。
+
+    隔离出的损坏文件既不参与运行也不该无限堆积；时间戳后缀为 YYYYmmddHHMMSSffffff
+    （精确到微秒、定宽），按字典序排序即等同于时间序。
+    """
+    prefix = f"{stem}.corrupt-"
+    try:
+        names = sorted(
+            (name for name in os.listdir(directory) if name.startswith(prefix)),
+            reverse=True,
+        )
+    except OSError:
+        return []
+    removed: list[str] = []
+    for name in names[keep:]:
+        with suppress(OSError):
+            os.unlink(os.path.join(directory, name))
+            removed.append(name)
+    return removed
+
+
+def parse_state_json(content: str) -> dict | None:
+    """解析状态文件内容。
+
+    返回 ``dict`` 表示可用；空内容返回 ``{}``；非法 JSON 或"合法但不是对象"
+    （例如 ``[1, 2]``）返回 ``None``，由调用方按损坏处理。
+    """
+    if not content or not content.strip():
+        return {}
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None

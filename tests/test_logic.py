@@ -17,6 +17,8 @@ from logic import (
     energy_delta,
     is_number,
     is_period_boundary,
+    parse_state_json,
+    prune_corrupt_backups,
     schema_version_is_newer,
     udp_addr_matches,
 )
@@ -211,3 +213,58 @@ def test_schema_version_is_newer_numeric(value, expected):
 @pytest.mark.parametrize("value", [None, "2", "abc", True, [], {}])
 def test_schema_version_non_numeric_is_not_newer(value):
     assert schema_version_is_newer(value, 1) is False
+
+
+# ---------------------------------------------------------------- 损坏备份保留
+
+
+def test_prune_corrupt_backups_keeps_newest(tmp_path):
+    """只保留最新 3 份，按时间戳字典序判定"""
+    for stamp in ("20260101000000", "20260102000000", "20260103000000", "20260104000000"):
+        (tmp_path / f"state.json.corrupt-{stamp}").write_text("{}", encoding="utf-8")
+    removed = prune_corrupt_backups(str(tmp_path), "state.json", keep=3)
+    remaining = sorted(p.name for p in tmp_path.iterdir())
+    assert removed == ["state.json.corrupt-20260101000000"]
+    assert len(remaining) == 3
+    assert "state.json.corrupt-20260104000000" in remaining
+
+
+def test_prune_corrupt_backups_noop_when_under_limit(tmp_path):
+    (tmp_path / "state.json.corrupt-20260101000000").write_text("{}", encoding="utf-8")
+    assert prune_corrupt_backups(str(tmp_path), "state.json", keep=3) == []
+
+
+def test_prune_corrupt_backups_ignores_other_files(tmp_path):
+    (tmp_path / "state.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "reset.json.corrupt-20260101000000").write_text("{}", encoding="utf-8")
+    assert prune_corrupt_backups(str(tmp_path), "state.json", keep=3) == []
+    assert (tmp_path / "state.json").exists()
+
+
+def test_prune_corrupt_backups_missing_dir_is_safe(tmp_path):
+    assert prune_corrupt_backups(str(tmp_path / "nope"), "state.json", keep=3) == []
+
+
+# ---------------------------------------------------------------- 状态文件解析
+
+
+def test_parse_state_json_empty_is_empty_dict():
+    assert parse_state_json("") == {}
+    assert parse_state_json("   \n") == {}
+
+
+def test_parse_state_json_valid_object():
+    assert parse_state_json('{"schema_version": 1, "energy_offset": 2.5}') == {
+        "schema_version": 1,
+        "energy_offset": 2.5,
+    }
+
+
+def test_parse_state_json_malformed_returns_none():
+    assert parse_state_json('{"a": ') is None
+
+
+@pytest.mark.parametrize("content", ["[1, 2]", "123", '"text"', "true", "null"])
+def test_parse_state_json_non_object_returns_none(content):
+    """合法 JSON 但不是对象：不能让 json_data.get() 抛 AttributeError"""
+    assert parse_state_json(content) is None
